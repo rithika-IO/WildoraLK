@@ -1,0 +1,30 @@
+{
+  // Shared TypeScript rules for every workspace. Each app or package extends this
+  // file and only adds what is specific to it (DOM types, JSX, Node types, output folder).
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["ES2023"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "moduleDetection": "force",
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "erasableSyntaxOnly": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+
+    // Node 24 runs .ts files directly ("type stripping"), so relative imports include the
+    // .ts extension and TypeScript is used only for type checking, never for emitting JS.
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+
+    // Type safety
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true
+  }
+}

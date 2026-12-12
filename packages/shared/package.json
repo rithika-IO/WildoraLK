@@ -1,0 +1,14 @@
+{
+  "name": "@wildoralk/shared",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Types, constants and (later) Zod schemas shared by the API and all three apps.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint ."
+  }
+}
