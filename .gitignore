@@ -29,3 +29,12 @@ pnpm-debug.log*
 *.njsproj
 *.sln
 *.sw?
+
+# Keep the template that documents required variables
+!.env.example
+
+# Test coverage
+coverage/
+
+# Local Claude outputs (docs, evidence PDFs); not part of the code repo
+Claude outputs/
