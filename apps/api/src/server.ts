@@ -1,0 +1,45 @@
+import { createApp } from './app.ts'
+import { loadEnv, type Env } from './config/env.ts'
+import { createPool } from './db/pool.ts'
+import { createLogger } from './lib/logger.ts'
+
+// Entry point: the only file that reads real configuration and opens real connections.
+let env: Env
+try {
+  env = loadEnv()
+} catch (error) {
+  console.error((error as Error).message)
+  process.exit(1)
+}
+
+const logger = createLogger(env.LOG_LEVEL, env.NODE_ENV === 'development')
+const pool = createPool(env.DATABASE_URL)
+
+// Without this listener, a dropped idle connection would crash the whole process.
+pool.on('error', (error) => logger.error({ err: error }, 'Unexpected database pool error'))
+
+const app = createApp({ db: pool, logger, corsOrigins: env.CORS_ORIGINS })
+
+const server = app.listen(env.API_PORT, (error?: Error) => {
+  if (error) {
+    logger.fatal({ err: error }, 'API failed to start')
+    process.exit(1)
+  }
+  logger.info(`API listening on http://localhost:${env.API_PORT}`)
+})
+
+/** Stop accepting requests, let in-flight ones finish, then close database connections. */
+function shutdown(signal: string): void {
+  logger.info({ signal }, 'Shutting down')
+  server.close(() => {
+    pool.end().then(
+      () => process.exit(0),
+      () => process.exit(1),
+    )
+  })
+  // If something hangs, force exit after 10 s rather than waiting forever.
+  setTimeout(() => process.exit(1), 10_000).unref()
+}
+
+process.on('SIGINT', () => shutdown('SIGINT')) // Ctrl+C in the terminal
+process.on('SIGTERM', () => shutdown('SIGTERM')) // sent by Railway when redeploying

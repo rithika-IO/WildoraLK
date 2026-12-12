@@ -12,7 +12,13 @@
   },
   "scripts": {
     "dev:landing": "npm run dev -w @wildoralk/landing",
+    "dev:api": "npm run dev -w @wildoralk/api",
+    "db:up": "docker compose -f infra/docker-compose.yml up -d --wait",
+    "db:down": "docker compose -f infra/docker-compose.yml down",
+    "db:logs": "docker compose -f infra/docker-compose.yml logs -f db",
+    "db:reset": "docker compose -f infra/docker-compose.yml down -v && npm run db:up",
     "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "format": "prettier --write .",
