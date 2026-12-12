@@ -1,0 +1,8 @@
+node_modules
+dist
+coverage
+package-lock.json
+Claude outputs
+
+# The landing page is formatted by hand and will be replaced by the real web apps.
+apps/landing
