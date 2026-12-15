@@ -1,3 +1,4 @@
 // Public entry point of @wildoralk/shared. Apps import from '@wildoralk/shared', never from
 // deep file paths, so files inside this package can be reorganised without breaking anyone.
 export * from './roles.ts'
+export * from './statuses.ts'

@@ -1,0 +1,100 @@
+import { sql } from 'drizzle-orm'
+import {
+  check,
+  date,
+  index,
+  numeric,
+  pgTable,
+  smallint,
+  text,
+  timestamp,
+  uuid,
+  varchar,
+} from 'drizzle-orm/pg-core'
+import { licenceStatus, operatorStatus, userRole } from './enums.ts'
+
+// M1: who can use WildoraLK. Matches the User, Operator, DriverProfile and Vehicle entities
+// in the CW1 ERD. Change from the ERD: conduct_score lives on driver_profiles, not operators.
+
+export const users = pgTable(
+  'users',
+  {
+    userId: uuid('user_id').primaryKey().defaultRandom(),
+    role: userRole('role').notNull(),
+    fullName: varchar('full_name', { length: 120 }).notNull(),
+    email: varchar('email', { length: 254 }).notNull().unique(),
+    phone: varchar('phone', { length: 20 }).unique(), // optional: visitors may sign up by email only
+    passwordHash: text('password_hash').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // Emails are stored lowercase so "Nimal@x.com" and "nimal@x.com" cannot be two accounts.
+    check('users_email_lowercase', sql`${t.email} = lower(${t.email})`),
+  ],
+)
+
+export const operators = pgTable(
+  'operators',
+  {
+    operatorId: uuid('operator_id').primaryKey().defaultRandom(),
+    ownerUserId: uuid('owner_user_id')
+      .notNull()
+      .references(() => users.userId, { onDelete: 'restrict' }),
+    name: varchar('name', { length: 120 }).notNull(),
+    permitNo: varchar('permit_no', { length: 40 }).notNull().unique(),
+    status: operatorStatus('status').notNull().default('pending'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  // PostgreSQL does not index foreign keys automatically; joins and deletes need these.
+  (t) => [index('operators_owner_user_id_idx').on(t.ownerUserId)],
+)
+
+export const driverProfiles = pgTable(
+  'driver_profiles',
+  {
+    driverId: uuid('driver_id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .unique() // one driver profile per user account
+      .references(() => users.userId, { onDelete: 'cascade' }),
+    operatorId: uuid('operator_id').references(() => operators.operatorId, {
+      onDelete: 'set null',
+    }),
+    licenceNo: varchar('licence_no', { length: 40 }).notNull().unique(),
+    licenceStatus: licenceStatus('licence_status').notNull().default('pending'),
+    licenceExpiry: date('licence_expiry', { mode: 'string' }).notNull(),
+    verifiedBy: uuid('verified_by').references(() => users.userId, { onDelete: 'set null' }),
+    verifiedAt: timestamp('verified_at', { withTimezone: true }),
+    // 0 to 100, starts at 100. Lowered by conduct entries (M3), restored by successful appeals.
+    conductScore: numeric('conduct_score', { precision: 5, scale: 2 }).notNull().default('100'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('driver_profiles_operator_id_idx').on(t.operatorId),
+    check('driver_profiles_conduct_score_range', sql`${t.conductScore} BETWEEN 0 AND 100`),
+    // An approved or rejected licence must record which admin made the decision, and when.
+    check(
+      'driver_profiles_decision_recorded',
+      sql`${t.licenceStatus} = 'pending' OR (${t.verifiedBy} IS NOT NULL AND ${t.verifiedAt} IS NOT NULL)`,
+    ),
+  ],
+)
+
+export const vehicles = pgTable(
+  'vehicles',
+  {
+    vehicleId: uuid('vehicle_id').primaryKey().defaultRandom(),
+    operatorId: uuid('operator_id')
+      .notNull()
+      .references(() => operators.operatorId, { onDelete: 'restrict' }),
+    regNo: varchar('reg_no', { length: 20 }).notNull().unique(),
+    permitNo: varchar('permit_no', { length: 40 }).notNull(),
+    seats: smallint('seats').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('vehicles_operator_id_idx').on(t.operatorId),
+    check('vehicles_seats_range', sql`${t.seats} BETWEEN 1 AND 12`),
+  ],
+)
