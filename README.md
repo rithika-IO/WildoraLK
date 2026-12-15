@@ -49,10 +49,10 @@ The schema lives in `apps/api/src/db/schema/` (one file per area). To change it:
 
 `npm run db:seed` creates these accounts (all dummy data). They share the development password `wildora-dev-password`, which can be changed with `SEED_PASSWORD` in `.env`.
 
-| Email | Role | Notes |
-|---|---|---|
-| admin@wildoralk.test | admin | Approves licences |
-| driver.approved@wildoralk.test | driver | Approved licence, has a booking tomorrow morning |
-| driver.pending@wildoralk.test | driver | Licence waiting for admin approval |
-| owner@wildoralk.test | driver | Owns both demo operators |
-| visitor@wildoralk.test | visitor | |
+| Email                          | Role    | Notes                                            |
+| ------------------------------ | ------- | ------------------------------------------------ |
+| admin@wildoralk.test           | admin   | Approves licences                                |
+| driver.approved@wildoralk.test | driver  | Approved licence, has a booking tomorrow morning |
+| driver.pending@wildoralk.test  | driver  | Licence waiting for admin approval               |
+| owner@wildoralk.test           | driver  | Owns both demo operators                         |
+| visitor@wildoralk.test         | visitor |                                                  |

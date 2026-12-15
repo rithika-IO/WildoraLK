@@ -1,0 +1,120 @@
+# Continuous integration: runs on every pull request and on every push to main.
+# Both jobs must pass before a PR can be merged (they are required checks in the main ruleset).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Least privilege: the workflow can read the code but cannot push, comment or change settings.
+permissions:
+  contents: read
+
+# A new push to the same PR cancels the run that is still checking the old commit.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Empty for Dependabot and fork PRs (they cannot read secrets), so the scan step skips itself.
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # full history lets SonarQube tell new code from old code
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm # reuse downloaded packages between runs
+
+      # npm ci installs exactly what package-lock.json says, and fails if the two disagree.
+      - run: npm ci
+
+      - name: Formatting
+        run: npm run format:check
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Unit tests with coverage
+        run: npm run test:coverage
+
+      - name: Migrations match the schema
+        # If someone changed a schema file but forgot `npm run db:generate`, this creates a new
+        # migration file here, and the check fails with instructions.
+        run: |
+          npm run db:generate -w @wildoralk/api
+          if [ -n "$(git status --porcelain apps/api/drizzle)" ]; then
+            echo "::error::Schema changed without a migration. Run 'npm run db:generate' and commit the result."
+            git status --porcelain apps/api/drizzle
+            exit 1
+          fi
+
+      - name: Build landing page
+        run: npm run build -w @wildoralk/landing
+
+      - name: SonarQube Cloud scan
+        if: env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarqube-scan-action@v7
+
+  database:
+    name: Database
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # A throwaway PostGIS database, the same image the team uses locally.
+    services:
+      postgres:
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_USER: wildora
+          POSTGRES_PASSWORD: wildora_ci_password # CI-only, the database is deleted after the run
+          POSTGRES_DB: wildora
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wildora -d wildora"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgres://wildora:wildora_ci_password@localhost:5432/wildora
+      API_PORT: 4000
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Apply migrations to an empty database
+        run: npm run db:migrate
+
+      - name: Apply migrations again (must be a safe no-op)
+        run: npm run db:migrate
+
+      - name: Seed demo data
+        run: npm run db:seed
+
+      - name: Smoke test the API against the real database
+        run: |
+          npm start -w @wildoralk/api > api.log 2>&1 &
+          for attempt in $(seq 1 20); do
+            if curl -fsS http://localhost:4000/health > health.json; then break; fi
+            sleep 1
+          done
+          cat health.json || { echo "::error::API did not respond"; cat api.log; exit 1; }
+          grep -q '"status":"ok"' health.json || { echo "::error::API is not healthy"; cat api.log; exit 1; }
