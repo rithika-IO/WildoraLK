@@ -60,8 +60,12 @@ jobs:
             exit 1
           fi
 
-      - name: Build landing page
-        run: npm run build -w @wildoralk/landing
+      - name: Build web apps (landing, visitor, admin)
+        run: npm run build
+
+      - name: Bundle driver app (proves Metro can resolve every import)
+        run: npx expo export --platform android --output-dir /tmp/driver-bundle
+        working-directory: apps/driver
 
       - name: SonarQube Cloud scan
         if: env.SONAR_TOKEN != ''

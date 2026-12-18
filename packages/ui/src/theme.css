@@ -1,0 +1,45 @@
+/*
+ * WildoraLK design tokens for the web apps, taken from the landing page so every surface
+ * looks like one product. Components use token names (bg-forest-900, text-ink), never hex.
+ * Apps load this with: @import '@wildoralk/ui/theme.css';
+ */
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Outfit Variable', ui-sans-serif, system-ui, sans-serif;
+
+  /* Primary: deep forest green */
+  --color-forest-50: #eef5f0;
+  --color-forest-100: #d6e7dc;
+  --color-forest-200: #b3d2bf;
+  --color-forest-300: #8bbb9f;
+  --color-forest-400: #5f9e7b;
+  --color-forest-500: #43845f;
+  --color-forest-600: #2f6b4f;
+  --color-forest-700: #285a43;
+  --color-forest-800: #1f4a37;
+  --color-forest-900: #17382a;
+  --color-forest-950: #0e2519;
+
+  /* Backgrounds: warm cream and sand */
+  --color-cream: #fbf7ee;
+  --color-sand-100: #f3ead8;
+  --color-sand-200: #e8dbbf;
+  --color-sand-300: #d8c69c;
+
+  /* Accent: leopard gold, for buttons and highlights. accent-700 for text on light backgrounds. */
+  --color-accent-300: #f8cf86;
+  --color-accent-400: #f2b544;
+  --color-accent-500: #e29f1d;
+  --color-accent-700: #8a5a06;
+
+  /* Danger: rule breaks, errors, destructive actions */
+  --color-danger-50: #fdecea;
+  --color-danger-600: #b3261e;
+  --color-danger-700: #8c1d18;
+
+  /* Text */
+  --color-ink: #1b2a21;
+  --color-ink-muted: #44564b;
+
+  --shadow-card: 0 1px 2px rgb(23 56 42 / 0.05), 0 12px 32px -16px rgb(23 56 42 / 0.22);
+}

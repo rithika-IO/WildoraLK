@@ -18,14 +18,19 @@ const pool = createPool(env.DATABASE_URL)
 // Without this listener, a dropped idle connection would crash the whole process.
 pool.on('error', (error) => logger.error({ err: error }, 'Unexpected database pool error'))
 
-const app = createApp({ db: pool, logger, corsOrigins: env.CORS_ORIGINS })
+const app = createApp({
+  db: pool,
+  logger,
+  corsOrigins: env.CORS_ORIGINS,
+  enableDocs: env.NODE_ENV !== 'production',
+})
 
 const server = app.listen(env.API_PORT, (error?: Error) => {
   if (error) {
     logger.fatal({ err: error }, 'API failed to start')
     process.exit(1)
   }
-  logger.info(`API listening on http://localhost:${env.API_PORT}`)
+  logger.info(`API listening on http://localhost:${env.API_PORT} (docs at /docs)`)
 })
 
 /** Stop accepting requests, let in-flight ones finish, then close database connections. */

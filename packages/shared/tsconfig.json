@@ -1,4 +1,8 @@
 {
   "extends": "../../tsconfig.base.json",
-  "include": ["src"]
+  "compilerOptions": {
+    // DOM provides the fetch/Response types used by the API client (also available in React Native).
+    "lib": ["ES2023", "DOM"]
+  },
+  "include": ["src", "test", "vitest.config.ts"]
 }

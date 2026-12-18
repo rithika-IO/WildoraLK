@@ -9,12 +9,18 @@ This is an npm workspaces monorepo. Each folder under `apps/` and `packages/` is
 ```
 apps/landing       Public landing page on wildoralk.com (Vite + React)
 apps/api           Core API (Express 5 + TypeScript), one folder per module
-packages/shared    Types and constants shared by the API and all apps
+apps/driver        Driver app (Expo / React Native, Expo Router)
+apps/visitor       Visitor web app (React + Vite + Tailwind)
+apps/admin         Internal admin console (React + Vite + Tailwind)
+packages/shared    Zod schemas, types, constants and the typed API client
+packages/ui        Shared theme and React components for the web apps
 infra/             Docker Compose for the local PostGIS database
 tsconfig.base.json Shared TypeScript rules that every workspace extends
 ```
 
-Planned next: `apps/driver` (Expo), `apps/visitor` and `apps/admin` (React + Vite), and `services/ml` (FastAPI).
+Planned: `services/ml` (FastAPI) and `services/simulator` (Python).
+
+New to the repo? Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 ## Getting started
 
@@ -26,7 +32,10 @@ cp .env.example .env   # local settings (first time only)
 npm run db:up          # starts PostGIS in Docker on localhost:5433
 npm run db:migrate     # creates or updates the tables
 npm run db:seed        # fills the tables with fixed demo data (resets M1 tables)
-npm run dev:api        # runs the API on http://localhost:4000 (try /health)
+npm run dev:api        # runs the API on http://localhost:4000 (docs at /docs)
+npm run dev:visitor    # visitor web app on http://localhost:5173
+npm run dev:admin      # admin console on http://localhost:5174
+npm run dev:driver     # driver app via Expo Go
 npm run dev:landing    # runs the landing page locally
 npm test               # runs all automated tests
 npm run typecheck      # type-checks every workspace
