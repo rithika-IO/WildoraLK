@@ -1,5 +1,6 @@
 # Continuous integration: runs on every pull request and on every push to main.
 # Both jobs must pass before a PR can be merged (they are required checks in the main ruleset).
+# Actions are pinned to full commit SHAs (a tag can be moved, a SHA cannot); Dependabot updates them.
 name: CI
 
 on:
@@ -25,17 +26,19 @@ jobs:
       # Empty for Dependabot and fork PRs (they cannot read secrets), so the scan step skips itself.
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0 # full history lets SonarQube tell new code from old code
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: .nvmrc
           cache: npm # reuse downloaded packages between runs
 
       # npm ci installs exactly what package-lock.json says, and fails if the two disagree.
-      - run: npm ci
+      # --ignore-scripts: dependencies may not run install scripts, so a compromised package
+      # cannot read this job's secrets. Nothing in this repo needs them (tested).
+      - run: npm ci --ignore-scripts
 
       - name: Formatting
         run: npm run format:check
@@ -65,7 +68,7 @@ jobs:
 
       - name: SonarQube Cloud scan
         if: env.SONAR_TOKEN != ''
-        uses: SonarSource/sonarqube-scan-action@v7
+        uses: SonarSource/sonarqube-scan-action@c7ee0f9df90b7aa20e8dcf9695dcfe2e7da5b4f2 # v7.2.1
 
   database:
     name: Database
@@ -91,14 +94,14 @@ jobs:
       DATABASE_URL: postgres://wildora:wildora_ci_password@localhost:5432/wildora
       API_PORT: 4000
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: .nvmrc
           cache: npm
 
-      - run: npm ci
+      - run: npm ci --ignore-scripts
 
       - name: Apply migrations to an empty database
         run: npm run db:migrate
