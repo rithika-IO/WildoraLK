@@ -67,8 +67,7 @@ jobs:
         run: npm run build
 
       - name: Bundle driver app (proves Metro can resolve every import)
-        run: npx expo export --platform android --output-dir /tmp/driver-bundle
-        working-directory: apps/driver
+        run: npm run bundle:check -w @wildoralk/driver
 
       - name: SonarQube Cloud scan
         if: env.SONAR_TOKEN != ''

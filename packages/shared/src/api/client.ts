@@ -2,6 +2,13 @@ import type { z } from 'zod'
 import { errorResponseSchema } from '../schemas/common.ts'
 import { healthReportSchema, type HealthReport } from '../schemas/health.ts'
 
+/** Removes trailing slashes with a simple loop (a regex like /\/+$/ can be slow on bad input). */
+function trimTrailingSlashes(url: string): string {
+  let end = url.length
+  while (end > 0 && url[end - 1] === '/') end--
+  return url.slice(0, end)
+}
+
 /** Thrown when the API answers with an error status. `status` is the HTTP status code. */
 export class ApiError extends Error {
   readonly status: number
@@ -26,7 +33,7 @@ interface RequestOptions extends RequestInit {
  * `fetchImpl` can be replaced in tests with a fake.
  */
 export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = fetch) {
-  const root = baseUrl.replace(/\/+$/, '')
+  const root = trimTrailingSlashes(baseUrl)
 
   async function request<T>(path: string, schema: z.ZodType<T>, options: RequestOptions = {}) {
     const { acceptStatuses, ...init } = options
