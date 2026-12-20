@@ -13,6 +13,9 @@
   "scripts": {
     "dev:landing": "npm run dev -w @wildoralk/landing",
     "dev:api": "npm run dev -w @wildoralk/api",
+    "dev:visitor": "npm run dev -w @wildoralk/visitor",
+    "dev:admin": "npm run dev -w @wildoralk/admin",
+    "dev:driver": "npm run start -w @wildoralk/driver",
     "db:up": "docker compose -f infra/docker-compose.yml up -d --wait",
     "db:down": "docker compose -f infra/docker-compose.yml down",
     "db:logs": "docker compose -f infra/docker-compose.yml logs -f db",
@@ -23,6 +26,7 @@
     "db:studio": "npm run db:studio -w @wildoralk/api",
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
+    "test:coverage": "npm run test:coverage --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "format": "prettier --write .",
@@ -35,5 +39,9 @@
     "prettier": "^3.10.2",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.71.2"
+  },
+  "overrides": {
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
   }
 }

@@ -1,12 +1,6 @@
+import type { HealthReport } from '@wildoralk/shared'
 import type { Logger } from 'pino'
 import type { Queryable } from '../../db/pool.ts'
-
-export interface HealthReport {
-  status: 'ok' | 'degraded'
-  database: 'up' | 'down'
-  postgis: string | null
-  uptimeSeconds: number
-}
 
 export interface HealthServiceDeps {
   db: Queryable
