@@ -24,6 +24,8 @@ Requires Node.js 24 (see `.nvmrc`) and Docker Desktop.
 npm install            # installs every workspace from the root
 cp .env.example .env   # local settings (first time only)
 npm run db:up          # starts PostGIS in Docker on localhost:5433
+npm run db:migrate     # creates or updates the tables
+npm run db:seed        # fills the tables with fixed demo data (resets M1 tables)
 npm run dev:api        # runs the API on http://localhost:4000 (try /health)
 npm run dev:landing    # runs the landing page locally
 npm test               # runs all automated tests
@@ -32,4 +34,25 @@ npm run lint           # lints every workspace
 npm run format:check   # checks Prettier formatting
 ```
 
-Other database commands: `npm run db:down` (stop), `npm run db:logs` (follow logs), `npm run db:reset` (delete all local data and start fresh).
+Other database commands: `npm run db:down` (stop), `npm run db:logs` (follow logs), `npm run db:reset` (delete all local data and start fresh), `npm run db:studio` (browse tables in Drizzle Studio).
+
+## Database changes
+
+The schema lives in `apps/api/src/db/schema/` (one file per area). To change it:
+
+1. Edit or add a schema file (and export it from `schema/index.ts`).
+2. Run `npm run db:generate` to create a new SQL migration in `apps/api/drizzle/`.
+3. Read the generated SQL, then run `npm run db:migrate`.
+4. Commit the schema change and the migration together. Never edit a migration that is already on `main`; add a new one instead.
+
+## Seed accounts
+
+`npm run db:seed` creates these accounts (all dummy data). They share the development password `wildora-dev-password`, which can be changed with `SEED_PASSWORD` in `.env`.
+
+| Email | Role | Notes |
+|---|---|---|
+| admin@wildoralk.test | admin | Approves licences |
+| driver.approved@wildoralk.test | driver | Approved licence, has a booking tomorrow morning |
+| driver.pending@wildoralk.test | driver | Licence waiting for admin approval |
+| owner@wildoralk.test | driver | Owns both demo operators |
+| visitor@wildoralk.test | visitor | |
