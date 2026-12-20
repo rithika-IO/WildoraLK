@@ -1,0 +1,37 @@
+# Local development database for WildoraLK.
+# Start: npm run db:up    Stop: npm run db:down    Logs: npm run db:logs
+#
+# Every teammate runs exactly the same PostgreSQL + PostGIS version, so "works on my
+# machine" problems from different local installs cannot happen.
+name: wildoralk
+
+services:
+  db:
+    image: postgis/postgis:18-3.6
+    # The official PostGIS images are built for Intel (amd64) only. On Apple Silicon Macs,
+    # Docker Desktop runs them through Rosetta emulation. Stating the platform avoids a warning.
+    platform: linux/amd64
+    container_name: wildoralk-db
+    restart: unless-stopped
+    environment:
+      # Development-only credentials. Production uses Railway's own generated credentials.
+      POSTGRES_USER: wildora
+      POSTGRES_PASSWORD: wildora_dev_password
+      POSTGRES_DB: wildora
+    ports:
+      # Host port 5433 (not 5432) so it never clashes with a Homebrew PostgreSQL on your Mac.
+      # Bound to 127.0.0.1 so the database is not reachable from other devices on your Wi-Fi.
+      - '127.0.0.1:5433:5432'
+    volumes:
+      # PostgreSQL 18 images store data under /var/lib/postgresql (changed from .../data).
+      - wildoralk-db-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U wildora -d wildora']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  # A named volume keeps your data when the container is stopped or recreated.
+  # Only `npm run db:reset` deletes it.
+  wildoralk-db-data:
