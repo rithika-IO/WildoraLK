@@ -1,7 +1,12 @@
 import { createApp } from './app.ts'
 import { loadEnv, type Env } from './config/env.ts'
+import { createDb } from './db/client.ts'
 import { createPool } from './db/pool.ts'
 import { createLogger } from './lib/logger.ts'
+import { createAccessTokens } from './modules/auth/accessTokens.ts'
+import { createAuthService } from './modules/auth/auth.service.ts'
+import { createRefreshTokensRepository } from './modules/auth/refreshTokens.repository.ts'
+import { createUsersRepository } from './modules/users/users.repository.ts'
 
 // Entry point: the only file that reads real configuration and opens real connections.
 let env: Env
@@ -18,11 +23,22 @@ const pool = createPool(env.DATABASE_URL)
 // Without this listener, a dropped idle connection would crash the whole process.
 pool.on('error', (error) => logger.error({ err: error }, 'Unexpected database pool error'))
 
+// Composition root: the one place where every repository and service is created and wired.
+const db = createDb(pool)
+const accessTokens = createAccessTokens(env.JWT_SECRET)
+const authService = createAuthService({
+  accessTokens,
+  refreshTokens: createRefreshTokensRepository(db),
+  users: createUsersRepository(db),
+  logger,
+})
+
 const app = createApp({
   db: pool,
   logger,
   corsOrigins: env.CORS_ORIGINS,
   enableDocs: env.NODE_ENV !== 'production',
+  auth: { authService, accessTokens, secureCookies: env.NODE_ENV === 'production' },
 })
 
 const server = app.listen(env.API_PORT, (error?: Error) => {

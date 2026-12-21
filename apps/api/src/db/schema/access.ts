@@ -14,7 +14,8 @@ import {
 import { licenceStatus, operatorStatus, userRole } from './enums.ts'
 
 // M1: who can use WildoraLK. Matches the User, Operator, DriverProfile and Vehicle entities
-// in the CW1 ERD. Change from the ERD: conduct_score lives on driver_profiles, not operators.
+// in the CW1 ERD. Changes from the ERD: conduct_score lives on driver_profiles, not operators;
+// drivers sign in with phone + one-time code, so they have no password (US01).
 
 export const users = pgTable(
   'users',
@@ -24,13 +25,19 @@ export const users = pgTable(
     fullName: varchar('full_name', { length: 120 }).notNull(),
     email: varchar('email', { length: 254 }).notNull().unique(),
     phone: varchar('phone', { length: 20 }).unique(), // optional: visitors may sign up by email only
-    passwordHash: text('password_hash').notNull(),
+    passwordHash: text('password_hash'), // null for drivers (phone + one-time code)
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     // Emails are stored lowercase so "Nimal@x.com" and "nimal@x.com" cannot be two accounts.
     check('users_email_lowercase', sql`${t.email} = lower(${t.email})`),
+    // Visitors and admins sign in with a password; drivers sign in with their phone.
+    check(
+      'users_password_unless_driver',
+      sql`${t.role} = 'driver' OR ${t.passwordHash} IS NOT NULL`,
+    ),
+    check('users_driver_has_phone', sql`${t.role} <> 'driver' OR ${t.phone} IS NOT NULL`),
   ],
 )
 
@@ -62,16 +69,29 @@ export const driverProfiles = pgTable(
       onDelete: 'set null',
     }),
     licenceNo: varchar('licence_no', { length: 40 }).notNull().unique(),
+    // Jeep permit number as typed at sign-up; the admin checks it and links the matching jeep.
+    jeepPermitNo: varchar('jeep_permit_no', { length: 40 }),
+    // The jeep this driver books sessions with, linked by the admin at approval (US02).
+    vehicleId: uuid('vehicle_id').references(() => vehicles.vehicleId, { onDelete: 'set null' }),
     licenceStatus: licenceStatus('licence_status').notNull().default('pending'),
     licenceExpiry: date('licence_expiry', { mode: 'string' }).notNull(),
     verifiedBy: uuid('verified_by').references(() => users.userId, { onDelete: 'set null' }),
     verifiedAt: timestamp('verified_at', { withTimezone: true }),
+    // Why a licence was rejected or suspended; shown to the driver (US02 criterion 3).
+    statusReason: text('status_reason'),
     // 0 to 100, starts at 100. Lowered by conduct entries (M3), restored by successful appeals.
     conductScore: numeric('conduct_score', { precision: 5, scale: 2 }).notNull().default('100'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     index('driver_profiles_operator_id_idx').on(t.operatorId),
+    index('driver_profiles_vehicle_id_idx').on(t.vehicleId),
+    // Rejected or suspended licences must say why. Written as "pending or approved" because a
+    // brand-new enum value ('suspended') cannot be used in the migration that adds it.
+    check(
+      'driver_profiles_reason_when_refused',
+      sql`${t.licenceStatus} IN ('pending', 'approved') OR ${t.statusReason} IS NOT NULL`,
+    ),
     check('driver_profiles_conduct_score_range', sql`${t.conductScore} BETWEEN 0 AND 100`),
     // An approved or rejected licence must record which admin made the decision, and when.
     check(

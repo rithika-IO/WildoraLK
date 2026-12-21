@@ -61,11 +61,18 @@ try {
   await db.transaction(async (tx) => {
     // Child tables are listed too; CASCADE would also clear them, but being explicit is clearer.
     await tx.execute(
-      sql`TRUNCATE audit_logs, session_bookings, safari_sessions, vehicles, driver_profiles,
-          operators, road_segments, species_rules, users RESTART IDENTITY CASCADE`,
+      sql`TRUNCATE refresh_tokens, login_codes, audit_logs, session_bookings, safari_sessions,
+          vehicles, driver_profiles, operators, road_segments, species_rules, users
+          RESTART IDENTITY CASCADE`,
     )
 
-    await tx.insert(users).values(seedUsers.map((user) => ({ ...user, passwordHash })))
+    // Drivers sign in with a one-time code, so only visitors and admins get the dev password.
+    await tx.insert(users).values(
+      seedUsers.map((user) => ({
+        ...user,
+        passwordHash: user.role === 'driver' ? null : passwordHash,
+      })),
+    )
     await tx.insert(operators).values([...seedOperators])
     await tx.insert(vehicles).values([...seedVehicles])
 
@@ -76,6 +83,8 @@ try {
         userId: U.approvedDriver,
         operatorId: O.leopardTrails,
         licenceNo: 'DEMO-LIC-0002',
+        jeepPermitNo: 'DEMO-VP-001',
+        vehicleId: V.jeep1,
         licenceStatus: 'approved',
         licenceExpiry: '2027-12-31',
         verifiedBy: U.admin,
@@ -86,6 +95,7 @@ try {
         userId: U.pendingDriver,
         operatorId: O.leopardTrails,
         licenceNo: 'DEMO-LIC-0003',
+        jeepPermitNo: 'DEMO-VP-002',
         licenceExpiry: '2028-06-30',
       },
       {
@@ -93,6 +103,8 @@ try {
         userId: U.operatorOwner,
         operatorId: O.leopardTrails,
         licenceNo: 'DEMO-LIC-0004',
+        jeepPermitNo: 'DEMO-VP-002',
+        vehicleId: V.jeep2,
         licenceStatus: 'approved',
         licenceExpiry: '2027-09-30',
         verifiedBy: U.admin,
@@ -144,8 +156,10 @@ try {
     })
   })
 
-  console.log(`Seed complete. All ${seedUsers.length} test accounts use the dev password.`)
-  for (const user of seedUsers) console.log(`  ${user.role.padEnd(8)} ${user.email}`)
+  console.log('Seed complete. Visitors and admins use the dev password; drivers sign in by phone.')
+  for (const user of seedUsers) {
+    console.log(`  ${user.role.padEnd(8)} ${user.role === 'driver' ? user.phone : user.email}`)
+  }
 } catch (error) {
   console.error('Seed failed:', error)
   process.exitCode = 1

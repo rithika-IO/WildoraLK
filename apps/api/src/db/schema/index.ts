@@ -2,6 +2,7 @@
 // Each module adds its own file here (e.g. sightings.ts for M2) and re-exports it below.
 export * from './enums.ts'
 export * from './access.ts'
+export * from './auth.ts'
 export * from './sessions.ts'
 export * from './rules.ts'
 export * from './audit.ts'
