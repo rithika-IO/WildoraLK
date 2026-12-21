@@ -23,6 +23,9 @@ const envSchema = z.object({
   // Signs access tokens. At least 32 random characters; generate one with:
   // node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
   JWT_SECRET: z.string().min(32, 'must be at least 32 characters'),
+  // How many proxies sit in front of the API (Railway: 1). Needed so rate limits see each
+  // user's real IP address instead of the proxy's. 0 = no proxy (local development).
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
 })
 
 export type Env = z.infer<typeof envSchema>

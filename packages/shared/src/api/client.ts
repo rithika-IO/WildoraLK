@@ -1,6 +1,18 @@
 import type { z } from 'zod'
 import type { ErrorCode } from '../errors.ts'
+import {
+  authSessionSchema,
+  meResponseSchema,
+  type AuthSession,
+  type MeResponse,
+} from '../schemas/auth.ts'
 import { errorResponseSchema } from '../schemas/common.ts'
+import {
+  codeSentResponseSchema,
+  type CodeSentResponse,
+  type DriverRegisterRequest,
+  type LicenceResubmitRequest,
+} from '../schemas/driverAuth.ts'
 import { healthReportSchema, type HealthReport } from '../schemas/health.ts'
 
 /** Removes trailing slashes with a simple loop (a regex like /\/+$/ can be slow on bad input). */
@@ -17,18 +29,42 @@ function trimTrailingSlashes(url: string): string {
 export class ApiError extends Error {
   readonly status: number
   readonly code: ErrorCode | undefined
+  /** For VALIDATION_FAILED: which fields were wrong, so a form can highlight them. */
+  readonly fields: { path: string; message: string }[]
 
-  constructor(status: number, message: string, code?: ErrorCode) {
+  constructor(
+    status: number,
+    message: string,
+    code?: ErrorCode,
+    fields: { path: string; message: string }[] = [],
+  ) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
+    this.fields = fields
   }
 }
 
-interface RequestOptions extends RequestInit {
+interface RequestOptions extends Omit<RequestInit, 'body'> {
   /** Statuses whose body is a normal response rather than an error (default: 2xx only). */
   acceptStatuses?: number[]
+  /** Sent as JSON. */
+  json?: unknown
+  /** Attach the access token (Authorization: Bearer ...). */
+  auth?: boolean
+}
+
+export interface ApiClientOptions {
+  /** Replaced in tests with a fake. */
+  fetchImpl?: typeof fetch
+  /** Returns the current access token, or null when signed out. Apps keep it in memory. */
+  getAccessToken?: () => string | null
+  /**
+   * 'include' makes the browser send and store the refresh-token cookie on cross-origin calls
+   * (web apps). Leave it out in the driver app: React Native has no cookie jar we rely on.
+   */
+  credentials?: 'include' | 'same-origin' | 'omit'
 }
 
 /**
@@ -36,28 +72,47 @@ interface RequestOptions extends RequestInit {
  * Every response is checked against its Zod schema, so if the API and an app ever disagree
  * about a response's shape, the app gets a clear error instead of silently wrong data.
  *
- * `fetchImpl` can be replaced in tests with a fake.
+ * The second argument may be a fetch function (older call style) or an options object.
  */
-export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = fetch) {
+export function createApiClient(
+  baseUrl: string,
+  fetchOrOptions: typeof fetch | ApiClientOptions = {},
+) {
+  const options: ApiClientOptions =
+    typeof fetchOrOptions === 'function' ? { fetchImpl: fetchOrOptions } : fetchOrOptions
+  const fetchImpl = options.fetchImpl ?? fetch
   const root = trimTrailingSlashes(baseUrl)
 
-  async function request<T>(path: string, schema: z.ZodType<T>, options: RequestOptions = {}) {
-    const { acceptStatuses, ...init } = options
+  async function send(path: string, options_: RequestOptions): Promise<Response> {
+    const { acceptStatuses, json, auth, ...init } = options_
+    const headers: Record<string, string> = { Accept: 'application/json' }
+    if (json !== undefined) headers['Content-Type'] = 'application/json'
+    if (auth) {
+      const token = options.getAccessToken?.()
+      if (token) headers.Authorization = `Bearer ${token}`
+    }
     const response = await fetchImpl(`${root}${path}`, {
       ...init,
-      headers: { Accept: 'application/json', ...init.headers },
+      ...(options.credentials && { credentials: options.credentials }),
+      headers: { ...headers, ...(init.headers as Record<string, string> | undefined) },
+      ...(json !== undefined && { body: JSON.stringify(json) }),
     })
-    const body: unknown = await response.json().catch(() => null)
-
     const accepted = acceptStatuses?.includes(response.status) ?? response.ok
     if (!accepted) {
+      const body: unknown = await response.json().catch(() => null)
       const parsedError = errorResponseSchema.safeParse(body)
       if (parsedError.success) {
-        const { message, code } = parsedError.data.error
-        throw new ApiError(response.status, message, code)
+        const { message, code, fields } = parsedError.data.error
+        throw new ApiError(response.status, message, code, fields)
       }
       throw new ApiError(response.status, `Request failed with status ${response.status}`)
     }
+    return response
+  }
+
+  async function request<T>(path: string, schema: z.ZodType<T>, options_: RequestOptions = {}) {
+    const response = await send(path, options_)
+    const body: unknown = await response.json().catch(() => null)
     return schema.parse(body)
   }
 
@@ -65,6 +120,62 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = fetch
     /** 200 when healthy, 503 when the database is down; both carry a HealthReport. */
     getHealth(): Promise<HealthReport> {
       return request('/health', healthReportSchema, { acceptStatuses: [200, 503] })
+    },
+
+    // ---- Driver sign-up and sign-in (US01) ----
+
+    /** Creates a pending driver account and texts a sign-in code. 409 LICENCE_TAKEN/PHONE_TAKEN. */
+    registerDriver(body: DriverRegisterRequest): Promise<CodeSentResponse> {
+      return request('/api/v1/auth/driver/register', codeSentResponseSchema, {
+        method: 'POST',
+        json: body,
+      })
+    },
+
+    /** Texts a sign-in code if the number has a driver account (the answer never says). */
+    requestDriverCode(phone: string): Promise<CodeSentResponse> {
+      return request('/api/v1/auth/driver/request-code', codeSentResponseSchema, {
+        method: 'POST',
+        json: { phone },
+      })
+    },
+
+    /** Exchanges the code for a session. The refresh token comes back in the body. */
+    verifyDriverCode(phone: string, code: string): Promise<AuthSession> {
+      return request('/api/v1/auth/driver/verify-code', authSessionSchema, {
+        method: 'POST',
+        json: { phone, code },
+      })
+    },
+
+    // ---- Sessions (all users) ----
+
+    /** Mobile passes the token; web passes nothing and the cookie is used. */
+    refresh(refreshToken?: string): Promise<AuthSession> {
+      return request('/api/v1/auth/refresh', authSessionSchema, {
+        method: 'POST',
+        json: refreshToken ? { refreshToken } : {},
+      })
+    },
+
+    async logout(refreshToken?: string): Promise<void> {
+      await send('/api/v1/auth/logout', {
+        method: 'POST',
+        json: refreshToken ? { refreshToken } : {},
+      })
+    },
+
+    me(): Promise<MeResponse> {
+      return request('/api/v1/me', meResponseSchema, { auth: true })
+    },
+
+    /** Fix licence details while pending, or resubmit after a rejection (sets status pending). */
+    resubmitLicence(body: LicenceResubmitRequest): Promise<MeResponse> {
+      return request('/api/v1/drivers/me/licence', meResponseSchema, {
+        method: 'PUT',
+        json: body,
+        auth: true,
+      })
     },
   }
 }

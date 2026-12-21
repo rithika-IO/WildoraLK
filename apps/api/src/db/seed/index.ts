@@ -111,6 +111,18 @@ try {
         verifiedAt: now,
         conductScore: '92.5', // one past rule break, for demoing the conduct record
       },
+      {
+        // For demoing D-03's "rejected" state and resubmission (US01 alternate flow).
+        driverId: D.rejected,
+        userId: U.rejectedDriver,
+        licenceNo: 'DEMO-LIC-0006',
+        jeepPermitNo: 'DEMO-VP-009',
+        licenceStatus: 'rejected',
+        statusReason:
+          'The jeep permit number does not match any registered jeep. Check the permit and resend.',
+        verifiedBy: U.admin,
+        verifiedAt: now,
+      },
     ])
 
     await tx.insert(speciesRules).values([...seedSpeciesRules])

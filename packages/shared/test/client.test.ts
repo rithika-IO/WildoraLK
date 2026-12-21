@@ -60,4 +60,64 @@ describe('createApiClient', () => {
     const { fetchImpl } = fakeFetch(200, { status: 'great' })
     await expect(createApiClient('http://api', fetchImpl).getHealth()).rejects.toThrow()
   })
+
+  it('sends the access token only on calls that need it', async () => {
+    const seen: Record<string, string | null> = {}
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const headers = new Headers(init?.headers)
+      seen[String(input)] = headers.get('Authorization')
+      const body = String(input).endsWith('/me')
+        ? {
+            user: {
+              userId: '00000000-0000-4000-8000-000000000002',
+              role: 'driver',
+              fullName: 'Nimal',
+              email: null,
+              phone: '+94770000002',
+            },
+            driver: null,
+          }
+        : healthy
+      return new Response(JSON.stringify(body), { status: 200 })
+    }) as typeof fetch
+    const api = createApiClient('http://api', { fetchImpl, getAccessToken: () => 'abc' })
+    await api.getHealth()
+    await api.me()
+    expect(seen['http://api/health']).toBeNull()
+    expect(seen['http://api/api/v1/me']).toBe('Bearer abc')
+  })
+
+  it('posts JSON bodies and handles 204 No Content from logout', async () => {
+    let sent: { method?: string; body?: unknown; type?: string | null } = {}
+    const fetchImpl = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      sent = {
+        method: init?.method,
+        body: JSON.parse(String(init?.body)),
+        type: new Headers(init?.headers).get('Content-Type'),
+      }
+      return new Response(null, { status: 204 })
+    }) as typeof fetch
+    await expect(
+      createApiClient('http://api', { fetchImpl }).logout('t'.repeat(43)),
+    ).resolves.toBeUndefined()
+    expect(sent).toEqual({
+      method: 'POST',
+      body: { refreshToken: 't'.repeat(43) },
+      type: 'application/json',
+    })
+  })
+
+  it('exposes the error code, e.g. LICENCE_TAKEN, for the form to act on', async () => {
+    const { fetchImpl } = fakeFetch(409, {
+      error: { code: 'LICENCE_TAKEN', message: 'This licence is already registered.' },
+    })
+    await expect(
+      createApiClient('http://api', fetchImpl).registerDriver({
+        fullName: 'A B',
+        phone: '0771234567',
+        licenceNo: 'DL1234',
+        jeepPermitNo: 'JP1234',
+      }),
+    ).rejects.toMatchObject({ status: 409, code: 'LICENCE_TAKEN' })
+  })
 })

@@ -9,6 +9,10 @@ import { errorHandler } from './middleware/errorHandler.ts'
 import { notFound } from './middleware/notFound.ts'
 import { createAuthRouter, type AuthRoutesDeps } from './modules/auth/auth.routes.ts'
 import { createDocsRouter } from './modules/docs/docs.routes.ts'
+import {
+  createDriverAuthRouter,
+  type DriverAuthRoutesDeps,
+} from './modules/driverAuth/driverAuth.routes.ts'
 import { createHealthRouter } from './modules/health/health.routes.ts'
 
 export interface AppDependencies {
@@ -19,6 +23,9 @@ export interface AppDependencies {
   enableDocs?: boolean
   /** Feature modules under /api/v1. Optional so small tests can build the app without them. */
   auth?: AuthRoutesDeps
+  driverAuth?: DriverAuthRoutesDeps
+  /** Proxies in front of the API (Railway: 1), so req.ip is the user's real address. */
+  trustProxyHops?: number
 }
 
 /**
@@ -31,8 +38,13 @@ export function createApp({
   corsOrigins,
   enableDocs = false,
   auth,
+  driverAuth,
+  trustProxyHops = 0,
 }: AppDependencies): Express {
   const app = express()
+  // Behind a proxy every request seems to come from the proxy. Trusting exactly N hops makes
+  // req.ip the user's address (rate limits need it) without trusting addresses users can fake.
+  app.set('trust proxy', trustProxyHops)
 
   // Middleware runs in this order for every request.
   app.use(pinoHttp({ logger })) // log each request and attach req.log
@@ -52,6 +64,7 @@ export function createApp({
   // Feature modules live under /api/v1 so a future v2 can run alongside without breaking apps.
   const v1 = Router()
   if (auth) v1.use(createAuthRouter(auth))
+  if (driverAuth) v1.use(createDriverAuthRouter(driverAuth))
   app.use('/api/v1', v1)
 
   // These two must stay last.
