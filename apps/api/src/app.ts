@@ -14,6 +14,10 @@ import {
   type DriverAuthRoutesDeps,
 } from './modules/driverAuth/driverAuth.routes.ts'
 import { createHealthRouter } from './modules/health/health.routes.ts'
+import {
+  createPasswordAuthRouter,
+  type PasswordAuthRoutesDeps,
+} from './modules/passwordAuth/passwordAuth.routes.ts'
 
 export interface AppDependencies {
   db: Queryable
@@ -24,6 +28,7 @@ export interface AppDependencies {
   /** Feature modules under /api/v1. Optional so small tests can build the app without them. */
   auth?: AuthRoutesDeps
   driverAuth?: DriverAuthRoutesDeps
+  passwordAuth?: PasswordAuthRoutesDeps
   /** Proxies in front of the API (Railway: 1), so req.ip is the user's real address. */
   trustProxyHops?: number
 }
@@ -39,6 +44,7 @@ export function createApp({
   enableDocs = false,
   auth,
   driverAuth,
+  passwordAuth,
   trustProxyHops = 0,
 }: AppDependencies): Express {
   const app = express()
@@ -65,6 +71,7 @@ export function createApp({
   const v1 = Router()
   if (auth) v1.use(createAuthRouter(auth))
   if (driverAuth) v1.use(createDriverAuthRouter(driverAuth))
+  if (passwordAuth) v1.use(createPasswordAuthRouter(passwordAuth))
   app.use('/api/v1', v1)
 
   // These two must stay last.

@@ -2,8 +2,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useState } from 'react'
-import { AuthProvider, useAuth } from '../src/auth/AuthProvider.tsx'
+import { AuthProvider, useAuth } from '@wildoralk/ui/auth'
+import { session } from '../src/lib/api.ts'
 import { colors } from '../src/theme.ts'
+
+const DRIVER_ONLY = ['driver'] as const
 
 /**
  * Root of the app. Expo Router turns every file in app/ into a screen (app/index.tsx is "/").
@@ -16,7 +19,11 @@ export default function RootLayout() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthProvider>
+      <AuthProvider
+        session={session}
+        allowedRoles={DRIVER_ONLY}
+        onSignedOut={() => queryClient.clear()} // forget cached data of the previous driver
+      >
         <StatusBar style="light" />
         <Screens />
       </AuthProvider>

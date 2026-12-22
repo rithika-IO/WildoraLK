@@ -14,6 +14,7 @@ import {
   type LicenceResubmitRequest,
 } from '../schemas/driverAuth.ts'
 import { healthReportSchema, type HealthReport } from '../schemas/health.ts'
+import type { PasswordLoginRequest, VisitorRegisterRequest } from '../schemas/passwordAuth.ts'
 
 /** Removes trailing slashes with a simple loop (a regex like /\/+$/ can be slow on bad input). */
 function trimTrailingSlashes(url: string): string {
@@ -145,6 +146,32 @@ export function createApiClient(
       return request('/api/v1/auth/driver/verify-code', authSessionSchema, {
         method: 'POST',
         json: { phone, code },
+      })
+    },
+
+    // ---- Visitor and admin sign-in (M1 task) ----
+    // Web apps: the refresh token comes back as an httpOnly cookie, never in the body.
+
+    /** Creates a visitor account and signs in. 409 EMAIL_TAKEN. */
+    registerVisitor(body: VisitorRegisterRequest): Promise<AuthSession> {
+      return request('/api/v1/auth/visitor/register', authSessionSchema, {
+        method: 'POST',
+        json: body,
+      })
+    },
+
+    /** 401 INVALID_CREDENTIALS for a wrong email OR a wrong password (same answer). */
+    loginVisitor(body: PasswordLoginRequest): Promise<AuthSession> {
+      return request('/api/v1/auth/visitor/login', authSessionSchema, {
+        method: 'POST',
+        json: body,
+      })
+    },
+
+    loginAdmin(body: PasswordLoginRequest): Promise<AuthSession> {
+      return request('/api/v1/auth/admin/login', authSessionSchema, {
+        method: 'POST',
+        json: body,
       })
     },
 

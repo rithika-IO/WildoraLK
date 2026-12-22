@@ -1,12 +1,12 @@
 import { Redirect } from 'expo-router'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
-import { useAuth } from '../src/auth/AuthProvider.tsx'
+import { useAuth } from '@wildoralk/ui/auth'
 import { Button } from '../src/components/Button.tsx'
 import { colors } from '../src/theme.ts'
 
 /** "/" decides where the driver should be. It shows nothing itself except while loading. */
 export default function Index() {
-  const { state, reload } = useAuth()
+  const { state, reload, signOut } = useAuth()
 
   if (state.status === 'loading') {
     return (
@@ -28,6 +28,18 @@ export default function Index() {
     )
   }
   if (state.status === 'signedOut') return <Redirect href="/sign-in" />
+  if (state.status === 'wrongRole') {
+    return (
+      <View style={styles.centre}>
+        <Text style={styles.heading}>This app is for drivers</Text>
+        <Text style={styles.text}>
+          You are signed in with a {state.me.user.role} account. Log out, then log in with the
+          mobile number of your driver account.
+        </Text>
+        <Button label="Log out" onPress={() => void signOut()} />
+      </View>
+    )
+  }
   return <Redirect href={state.me.driver?.licenceStatus === 'approved' ? '/home' : '/pending'} />
 }
 

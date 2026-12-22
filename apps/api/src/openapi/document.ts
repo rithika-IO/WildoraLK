@@ -6,6 +6,8 @@ import {
   driverRegisterRequestSchema,
   errorResponseSchema,
   licenceResubmitRequestSchema,
+  passwordLoginRequestSchema,
+  visitorRegisterRequestSchema,
   healthReportSchema,
   meResponseSchema,
   refreshRequestSchema,
@@ -24,7 +26,7 @@ export function createOpenApiDocument() {
     openapi: '3.1.0',
     info: {
       title: 'WildoraLK API',
-      version: '0.3.0',
+      version: '0.4.0',
       description:
         'Core API for the WildoraLK driver app, visitor app and admin console. Feature endpoints live under /api/v1. ' +
         'Send the access token as `Authorization: Bearer <token>`.',
@@ -34,6 +36,7 @@ export function createOpenApiDocument() {
       { name: 'System', description: 'Health and documentation' },
       { name: 'Auth', description: 'Sessions, tokens and the signed-in user (M1)' },
       { name: 'Driver sign-in', description: 'Driver sign-up and SMS code sign-in (US01)' },
+      { name: 'Visitor and admin sign-in', description: 'Email and password (M1 task)' },
     ],
     paths: {
       '/health': {
@@ -136,6 +139,58 @@ export function createOpenApiDocument() {
           responses: {
             '200': { description: 'Signed in.', content: json(authSessionSchema) },
             '400': errorResponse('CODE_INVALID (tries left in the message) or CODE_EXPIRED.'),
+            '429': errorResponse('RATE_LIMITED.'),
+          },
+        },
+      },
+      '/api/v1/auth/visitor/register': {
+        post: {
+          tags: ['Visitor and admin sign-in'],
+          operationId: 'registerVisitor',
+          summary: 'Create a visitor account and sign in',
+          description:
+            'Passwords need at least 15 characters and nothing else (NIST SP 800-63B Rev. 4). ' +
+            'The refresh token is set as an httpOnly cookie; it is never in the body.',
+          requestBody: { content: json(visitorRegisterRequestSchema) },
+          responses: {
+            '201': { description: 'Account created; signed in.', content: json(authSessionSchema) },
+            '400': errorResponse('VALIDATION_FAILED.'),
+            '409': errorResponse('EMAIL_TAKEN.'),
+            '429': errorResponse('RATE_LIMITED.'),
+          },
+        },
+      },
+      '/api/v1/auth/visitor/login': {
+        post: {
+          tags: ['Visitor and admin sign-in'],
+          operationId: 'loginVisitor',
+          summary: 'Visitor sign-in with email and password',
+          requestBody: { content: json(passwordLoginRequestSchema) },
+          responses: {
+            '200': {
+              description: 'Signed in (refresh cookie set).',
+              content: json(authSessionSchema),
+            },
+            '401': errorResponse('INVALID_CREDENTIALS, the same for a wrong email or password.'),
+            '429': errorResponse('RATE_LIMITED.'),
+          },
+        },
+      },
+      '/api/v1/auth/admin/login': {
+        post: {
+          tags: ['Visitor and admin sign-in'],
+          operationId: 'loginAdmin',
+          summary: 'Admin console sign-in (audited)',
+          description:
+            'Admins are created only with `npm run admin:create`; there is no admin sign-up endpoint. ' +
+            'Limited to 5 attempts per 15 minutes per IP address.',
+          requestBody: { content: json(passwordLoginRequestSchema) },
+          responses: {
+            '200': {
+              description: 'Signed in (refresh cookie set).',
+              content: json(authSessionSchema),
+            },
+            '401': errorResponse('INVALID_CREDENTIALS.'),
             '429': errorResponse('RATE_LIMITED.'),
           },
         },

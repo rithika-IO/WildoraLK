@@ -1,0 +1,53 @@
+import type { Logger } from 'pino'
+import type { Env } from './config/env.ts'
+import type { Database } from './db/client.ts'
+import { deriveKey } from './lib/secureRandom.ts'
+import { createAccessTokens } from './modules/auth/accessTokens.ts'
+import { createAuthService } from './modules/auth/auth.service.ts'
+import { createRefreshTokensRepository } from './modules/auth/refreshTokens.repository.ts'
+import { createDriverAuthService } from './modules/driverAuth/driverAuth.service.ts'
+import { createDriversRepository } from './modules/driverAuth/drivers.repository.ts'
+import { createLoginCodesRepository } from './modules/driverAuth/loginCodes.repository.ts'
+import { createLogSmsSender, type SmsSender } from './modules/driverAuth/sms.ts'
+import { createAccountsRepository } from './modules/passwordAuth/accounts.repository.ts'
+import { createPasswordAuthService } from './modules/passwordAuth/passwordAuth.service.ts'
+import { createUsersRepository } from './modules/users/users.repository.ts'
+
+/**
+ * Creates every repository and service and wires them together: the "composition root".
+ * The server, the integration tests and the admin CLI all call this one function, so they
+ * can never be wired differently by accident.
+ */
+export function createServices(
+  db: Database,
+  env: Pick<Env, 'JWT_SECRET' | 'NODE_ENV'>,
+  logger: Logger,
+  overrides: { sms?: SmsSender } = {},
+) {
+  const accessTokens = createAccessTokens(env.JWT_SECRET)
+  const users = createUsersRepository(db)
+  const authService = createAuthService({
+    accessTokens,
+    refreshTokens: createRefreshTokensRepository(db),
+    users,
+    logger,
+  })
+  const driverAuthService = createDriverAuthService({
+    drivers: createDriversRepository(db),
+    users,
+    loginCodes: createLoginCodesRepository(db),
+    // Codes are printed in the terminal during development; never in production.
+    sms: overrides.sms ?? createLogSmsSender(logger, env.NODE_ENV !== 'production'),
+    authService,
+    codeKey: deriveKey(env.JWT_SECRET, 'login-codes'),
+    logger,
+  })
+  const passwordAuthService = createPasswordAuthService({
+    accounts: createAccountsRepository(db),
+    authService,
+    logger,
+  })
+  return { accessTokens, users, authService, driverAuthService, passwordAuthService }
+}
+
+export type Services = ReturnType<typeof createServices>
