@@ -38,3 +38,7 @@ coverage/
 
 # Local Claude outputs (docs, evidence PDFs); not part of the code repo
 Claude outputs/
+
+# macOS / iCloud conflict copies ("file 2.ts", "folder 2")
+* 2.*
+* 2
