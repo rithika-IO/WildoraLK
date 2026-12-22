@@ -3,47 +3,29 @@ import { createApp } from '../../src/app.ts'
 import { loadEnv } from '../../src/config/env.ts'
 import { createDb } from '../../src/db/client.ts'
 import { createPool } from '../../src/db/pool.ts'
-import { createAccessTokens } from '../../src/modules/auth/accessTokens.ts'
-import { createAuthService } from '../../src/modules/auth/auth.service.ts'
-import { createRefreshTokensRepository } from '../../src/modules/auth/refreshTokens.repository.ts'
-import { createUsersRepository } from '../../src/modules/users/users.repository.ts'
-import { deriveKey } from '../../src/lib/secureRandom.ts'
-import { createDriverAuthService } from '../../src/modules/driverAuth/driverAuth.service.ts'
-import { createDriversRepository } from '../../src/modules/driverAuth/drivers.repository.ts'
-import { createLoginCodesRepository } from '../../src/modules/driverAuth/loginCodes.repository.ts'
+import { createServices } from '../../src/services.ts'
 
 /**
- * Builds the real app against the real database, exactly as server.ts does.
- * Integration tests rely on the seed data (npm run db:seed).
+ * Builds the real app against the real database, wired by the same createServices() as
+ * server.ts. Integration tests rely on the seed data (npm run db:seed).
  */
 export function buildRealApp() {
   const env = loadEnv()
   const pool = createPool(env.DATABASE_URL)
   const db = createDb(pool)
   const logger = pino({ level: 'silent' })
-  const accessTokens = createAccessTokens(env.JWT_SECRET)
-  const users = createUsersRepository(db)
-  const authService = createAuthService({
-    accessTokens,
-    refreshTokens: createRefreshTokensRepository(db),
-    users,
-    logger,
-  })
+
   // Texts go into this array instead of to a phone, so tests can read the codes.
   const outbox: { phone: string; message: string }[] = []
-  const driverAuthService = createDriverAuthService({
-    drivers: createDriversRepository(db),
-    users,
-    loginCodes: createLoginCodesRepository(db),
+  const services = createServices(db, env, logger, {
     sms: {
       async send(phone, message) {
         outbox.push({ phone, message })
       },
     },
-    authService,
-    codeKey: deriveKey(env.JWT_SECRET, 'login-codes'),
-    logger,
   })
+  const { accessTokens, authService, driverAuthService, passwordAuthService, users } = services
+
   const app = createApp({
     db: pool,
     logger,
@@ -51,6 +33,7 @@ export function buildRealApp() {
     auth: { authService, accessTokens, secureCookies: false },
     // Every test request comes from one IP, so the per-IP limits are off here (unit-tested).
     driverAuth: { driverAuthService, accessTokens, rateLimits: false },
+    passwordAuth: { passwordAuthService, secureCookies: false, rateLimits: false },
   })
 
   /** The 6-digit code in the newest text to this number. */
@@ -60,5 +43,5 @@ export function buildRealApp() {
     return code
   }
 
-  return { app, pool, db, authService, users, lastCodeFor }
+  return { app, pool, db, authService, passwordAuthService, users, lastCodeFor }
 }

@@ -1,0 +1,82 @@
+import { pino } from 'pino'
+import { createAccessTokens } from '../../src/modules/auth/accessTokens.ts'
+import { createAuthService } from '../../src/modules/auth/auth.service.ts'
+import type { RefreshTokensRepository } from '../../src/modules/auth/refreshTokens.repository.ts'
+import type { UsersRepository } from '../../src/modules/users/users.repository.ts'
+
+/** In-memory fakes for the auth repositories, shared by the auth unit tests. */
+export const NOW = new Date('2026-12-22T10:00:00Z')
+export const visitor = {
+  userId: 'user-visitor',
+  role: 'visitor' as const,
+  fullName: 'Visitor',
+  email: 'v@x.test',
+  phone: null,
+}
+export const driver = {
+  ...visitor,
+  userId: 'user-driver',
+  role: 'driver' as const,
+  phone: '+94770000002',
+}
+
+interface Row {
+  tokenId: string
+  userId: string
+  tokenHash: string
+  expiresAt: Date
+  revokedAt: Date | null
+  replacedBy: string | null
+  createdAt: Date
+}
+
+export function fakes(options: { loseRace?: boolean } = {}) {
+  const rows: Row[] = []
+  let next = 1
+  const refreshTokens: RefreshTokensRepository = {
+    async insert(row) {
+      const tokenId = `t${next++}`
+      rows.push({ ...row, tokenId, revokedAt: null, replacedBy: null, createdAt: NOW })
+      return { tokenId }
+    },
+    async findByHash(hash) {
+      return rows.find((r) => r.tokenHash === hash) ?? null
+    },
+    async rotate(oldId, row) {
+      if (options.loseRace) return null
+      const old = rows.find((r) => r.tokenId === oldId)
+      const created = await refreshTokens.insert(row)
+      if (old) Object.assign(old, { revokedAt: NOW, replacedBy: created.tokenId })
+      return created
+    },
+    async revoke(id) {
+      const row = rows.find((r) => r.tokenId === id)
+      if (row && !row.revokedAt) row.revokedAt = NOW
+    },
+    async revokeAllForUser(userId) {
+      for (const row of rows) if (row.userId === userId && !row.revokedAt) row.revokedAt = NOW
+    },
+  }
+  const users: UsersRepository = {
+    async findById(id) {
+      return [visitor, driver].find((u) => u.userId === id) ?? null
+    },
+    async findDriverProfile(id) {
+      return id === driver.userId
+        ? { driverId: 'drv-1', licenceStatus: 'pending', statusReason: null }
+        : null
+    },
+  }
+  const service = createAuthService({
+    accessTokens: createAccessTokens('unit-test-secret-at-least-32-characters!!'),
+    refreshTokens,
+    users,
+    logger: pino({ level: 'silent' }),
+    now: () => NOW,
+  })
+  return {
+    service,
+    rows,
+    accessTokens: createAccessTokens('unit-test-secret-at-least-32-characters!!'),
+  }
+}

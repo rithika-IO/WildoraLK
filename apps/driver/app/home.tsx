@@ -1,5 +1,5 @@
 import { StyleSheet, Text } from 'react-native'
-import { useAuth, useSignedInMe } from '../src/auth/AuthProvider.tsx'
+import { useAuth, useSignedInMe } from '@wildoralk/ui/auth'
 import { ApiStatus } from '../src/components/ApiStatus.tsx'
 import { Button } from '../src/components/Button.tsx'
 import { Screen } from '../src/components/Screen.tsx'

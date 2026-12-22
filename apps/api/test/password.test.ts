@@ -1,20 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { hashPassword, verifyPassword } from '../src/lib/password.ts'
 
-describe('password hashing', () => {
-  it('produces an Argon2id hash with the OWASP settings', async () => {
-    const passwordHash = await hashPassword('correct horse battery staple')
-    expect(passwordHash).toMatch(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/)
-  })
-
+describe('Argon2id password hashing (real, slow on purpose)', () => {
   it('verifies the right password and rejects a wrong one', async () => {
-    const passwordHash = await hashPassword('correct horse battery staple')
-    await expect(verifyPassword(passwordHash, 'correct horse battery staple')).resolves.toBe(true)
-    await expect(verifyPassword(passwordHash, 'wrong password')).resolves.toBe(false)
+    const hash = await hashPassword('tea at the yala gate')
+    expect(hash).toMatch(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/) // the OWASP settings
+    await expect(verifyPassword(hash, 'tea at the yala gate')).resolves.toBe(true)
+    await expect(verifyPassword(hash, 'tea at the yala gatE')).resolves.toBe(false)
   })
 
-  it('salts each hash, so the same password never gives the same hash twice', async () => {
-    const [first, second] = await Promise.all([hashPassword('same'), hashPassword('same')])
-    expect(first).not.toBe(second)
+  it('gives a different hash each time (random salt), so equal passwords look different', async () => {
+    expect(await hashPassword('same password here')).not.toBe(
+      await hashPassword('same password here'),
+    )
   })
 })

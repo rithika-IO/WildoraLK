@@ -24,6 +24,7 @@
     "db:migrate": "npm run db:migrate -w @wildoralk/api",
     "db:seed": "npm run db:seed -w @wildoralk/api",
     "db:studio": "npm run db:studio -w @wildoralk/api",
+    "admin:create": "npm run admin:create -w @wildoralk/api",
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "test:coverage": "npm run test:coverage --workspaces --if-present",
