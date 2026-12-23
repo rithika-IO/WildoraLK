@@ -5,7 +5,9 @@ import type { RefreshTokensRepository } from '../../src/modules/auth/refreshToke
 import type { UsersRepository } from '../../src/modules/users/users.repository.ts'
 
 /** In-memory fakes for the auth repositories, shared by the auth unit tests. */
-export const NOW = new Date('2026-12-22T10:00:00Z')
+// "Now" for the fakes is the real current time (to the second). A fixed date would make
+// access tokens signed in tests look expired once the real clock passes it.
+export const NOW = new Date(Math.floor(Date.now() / 1000) * 1000)
 export const visitor = {
   userId: 'user-visitor',
   role: 'visitor' as const,
