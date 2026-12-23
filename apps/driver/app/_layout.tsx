@@ -33,14 +33,19 @@ export default function RootLayout() {
 
 /**
  * Stack.Protected hides screens whose guard is false. If a signed-out driver somehow lands on
- * the pending screen (or a signed-in one on sign-in), they are sent back to "/", which then
- * picks the right screen. The API still checks every request: this is for a smooth app, not
- * for security.
+ * the pending screen (or a signed-in one on sign-in), they go straight to the screen that fits
+ * their state. Straight there, not through "/": two redirects in a row can lose the second one,
+ * which left a blank screen after signing in. The API still checks every request: this is for a
+ * smooth app, not for security.
  */
 function Screens() {
   const { state } = useAuth()
   const signedIn = state.status === 'signedIn'
   const approved = signedIn && state.me.driver?.licenceStatus === 'approved'
+
+  let landing = 'index' // loading, offline or wrong role: app/index.tsx explains
+  if (state.status === 'signedOut') landing = 'sign-in'
+  if (signedIn) landing = approved ? 'home' : 'pending'
 
   return (
     <Stack
@@ -52,13 +57,13 @@ function Screens() {
     >
       <Stack.Screen name="index" options={{ headerShown: false }} />
 
-      <Stack.Protected guard={state.status === 'signedOut'} redirectTo="index">
+      <Stack.Protected guard={state.status === 'signedOut'} redirectTo={landing}>
         <Stack.Screen name="sign-in" options={{ title: 'Log in', headerBackVisible: false }} />
         <Stack.Screen name="sign-up" options={{ title: 'Driver sign up' }} />
         <Stack.Screen name="verify" options={{ title: 'Enter code' }} />
       </Stack.Protected>
 
-      <Stack.Protected guard={signedIn && !approved} redirectTo="index">
+      <Stack.Protected guard={signedIn && !approved} redirectTo={landing}>
         <Stack.Screen
           name="pending"
           options={{ title: 'Your licence', headerBackVisible: false }}
@@ -66,7 +71,7 @@ function Screens() {
         <Stack.Screen name="edit-licence" options={{ title: 'Edit licence details' }} />
       </Stack.Protected>
 
-      <Stack.Protected guard={approved} redirectTo="index">
+      <Stack.Protected guard={approved} redirectTo={landing}>
         <Stack.Screen
           name="home"
           options={{ title: 'WildoraLK Driver', headerBackVisible: false }}

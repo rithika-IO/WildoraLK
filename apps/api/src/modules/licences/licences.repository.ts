@@ -11,6 +11,7 @@ import { and, asc, count, desc, eq, ilike, isNull, ne, or, type SQL } from 'driz
 import { alias } from 'drizzle-orm/pg-core'
 import type { Database } from '../../db/client.ts'
 import { auditLogs, driverProfiles, operators, users, vehicles } from '../../db/schema/index.ts'
+import { cancelFutureBookings } from '../sessions/sessions.repository.ts'
 
 export interface LicenceRecord extends LicenceQueueItem {
   licenceExpiry: string | null
@@ -189,11 +190,20 @@ export function createLicencesRepository(db: Database) {
 
     /**
      * Saves a decision and its audit entry in one transaction: there is never a decision
-     * without a log line. Returns false, changing nothing, if the row no longer matches
+     * without a log line. Returns null, changing nothing, if the row no longer matches
      * `expected`. The check is inside the UPDATE itself, so when two admins decide at the same
      * moment PostgreSQL lets exactly one of them through.
+     *
+     * A suspension also cancels the driver's future bookings, which frees those places.
      */
-    async saveDecision({ driverId, adminId, at, expected, next, auditAction }: DecisionToSave) {
+    async saveDecision({
+      driverId,
+      adminId,
+      at,
+      expected,
+      next,
+      auditAction,
+    }: DecisionToSave): Promise<{ cancelledBookings: number } | null> {
       return db.transaction(async (tx) => {
         const updated = await tx
           .update(driverProfiles)
@@ -216,7 +226,10 @@ export function createLicencesRepository(db: Database) {
             ),
           )
           .returning({ driverId: driverProfiles.driverId })
-        if (updated.length === 0) return false
+        if (updated.length === 0) return null
+
+        const cancelledBookings =
+          next.status === 'suspended' ? await cancelFutureBookings(tx, driverId, at) : 0
 
         await tx.insert(auditLogs).values({
           actorId: adminId,
@@ -231,9 +244,10 @@ export function createLicencesRepository(db: Database) {
             ...(next.reason && { reason: next.reason }),
             ...(next.licenceExpiry && { licenceExpiry: next.licenceExpiry }),
             ...next.link,
+            ...(cancelledBookings > 0 && { cancelledBookings }),
           },
         })
-        return true
+        return { cancelledBookings }
       })
     },
 

@@ -1,5 +1,6 @@
 import {
   authSessionSchema,
+  bookingSchema,
   codeSentResponseSchema,
   driverCodeRequestSchema,
   driverCodeVerifySchema,
@@ -13,6 +14,8 @@ import {
   licenceResubmitRequestSchema,
   operatorOptionSchema,
   registerJeepRequestSchema,
+  sessionsQuerySchema,
+  sessionsResponseSchema,
   passwordLoginRequestSchema,
   visitorRegisterRequestSchema,
   healthReportSchema,
@@ -29,6 +32,10 @@ const adminOnly = {
   '401': errorResponse('Not signed in.'),
   '403': errorResponse('Not an admin.'),
 }
+const approvedDriverOnly = {
+  '401': errorResponse('Not signed in.'),
+  '403': errorResponse('FORBIDDEN (not a driver) or LICENCE_NOT_APPROVED.'),
+}
 const driverIdPath = z.object({ driverId: z.uuid() })
 
 /**
@@ -40,7 +47,7 @@ export function createOpenApiDocument() {
     openapi: '3.1.0',
     info: {
       title: 'WildoraLK API',
-      version: '0.5.0',
+      version: '0.6.0',
       description:
         'Core API for the WildoraLK driver app, visitor app and admin console. Feature endpoints live under /api/v1. ' +
         'Send the access token as `Authorization: Bearer <token>`.',
@@ -51,6 +58,7 @@ export function createOpenApiDocument() {
       { name: 'Auth', description: 'Sessions, tokens and the signed-in user (M1)' },
       { name: 'Driver sign-in', description: 'Driver sign-up and SMS code sign-in (US01)' },
       { name: 'Visitor and admin sign-in', description: 'Email and password (M1 task)' },
+      { name: 'Park sessions', description: 'Places left and jeep bookings (US03)' },
       { name: 'Admin: licences', description: 'Licence queue, decisions and jeeps (US02)' },
     ],
     paths: {
@@ -224,6 +232,63 @@ export function createOpenApiDocument() {
             '409': errorResponse(
               'LICENCE_TAKEN, or CONFLICT if the licence is approved or suspended.',
             ),
+          },
+        },
+      },
+      '/api/v1/sessions': {
+        get: {
+          tags: ['Park sessions'],
+          operationId: 'getSessions',
+          summary: 'Sessions on a date, with the places left',
+          description: 'From today up to 6 days ahead. `myBookingId` is set if you hold a place.',
+          security: [{ bearerAuth: [] }],
+          requestParams: { query: sessionsQuerySchema },
+          responses: {
+            '200': { description: 'The sessions.', content: json(sessionsResponseSchema) },
+            '400': errorResponse('VALIDATION_FAILED: not a date, or outside the booking window.'),
+            ...approvedDriverOnly,
+          },
+        },
+      },
+      '/api/v1/sessions/{sessionId}/bookings': {
+        post: {
+          tags: ['Park sessions'],
+          operationId: 'bookSession',
+          summary: 'Book your jeep into a session',
+          security: [{ bearerAuth: [] }],
+          requestParams: { path: z.object({ sessionId: z.uuid() }) },
+          responses: {
+            '201': { description: 'Booked.', content: json(bookingSchema) },
+            '404': errorResponse('NOT_FOUND.'),
+            '409': errorResponse('SESSION_FULL, SESSION_CLOSED, ALREADY_BOOKED or CONFLICT.'),
+            ...approvedDriverOnly,
+          },
+        },
+      },
+      '/api/v1/drivers/me/bookings': {
+        get: {
+          tags: ['Park sessions'],
+          operationId: 'getMyBookings',
+          summary: 'Your bookings for sessions that have not started',
+          security: [{ bearerAuth: [] }],
+          responses: {
+            '200': { description: 'Soonest first.', content: json(z.array(bookingSchema)) },
+            ...approvedDriverOnly,
+          },
+        },
+      },
+      '/api/v1/drivers/me/bookings/{bookingId}': {
+        delete: {
+          tags: ['Park sessions'],
+          operationId: 'cancelBooking',
+          summary: 'Cancel before the session starts; the place is free at once',
+          security: [{ bearerAuth: [] }],
+          requestParams: { path: z.object({ bookingId: z.uuid() }) },
+          responses: {
+            '204': { description: 'Cancelled (also if it already was).' },
+            '404': errorResponse('NOT_FOUND, also for bookings of other drivers.'),
+            '409': errorResponse('SESSION_CLOSED: the session has started.'),
+            ...approvedDriverOnly,
           },
         },
       },

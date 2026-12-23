@@ -3,10 +3,8 @@ import {
   licenceQueueQuerySchema,
   registerJeepRequestSchema,
 } from '@wildoralk/shared'
-import { Router, type Request } from 'express'
-import { z } from 'zod'
-import { notFound } from '../../lib/errors.ts'
-import { validate } from '../../lib/validate.ts'
+import { Router } from 'express'
+import { idParam, validate } from '../../lib/validate.ts'
 import { currentUser, requireAuth, requireRole } from '../../middleware/authenticate.ts'
 import type { AccessTokens } from '../auth/accessTokens.ts'
 import type { LicencesService } from './licences.service.ts'
@@ -14,13 +12,6 @@ import type { LicencesService } from './licences.service.ts'
 export interface LicencesRoutesDeps {
   licencesService: LicencesService
   accessTokens: AccessTokens
-}
-
-/** A malformed id cannot belong to any driver, so it is a 404 and never reaches the database. */
-function driverIdParam(req: Request): string {
-  const id = z.uuid().safeParse(req.params.driverId)
-  if (!id.success) throw notFound('Driver not found.')
-  return id.data
 }
 
 /** Mounted at /api/v1/admin. US02. */
@@ -33,10 +24,10 @@ export function createLicencesRouter({ licencesService, accessTokens }: Licences
     res.json(await licencesService.queue(validate(licenceQueueQuerySchema, req.query)))
   })
   router.get('/licence-requests/:driverId', async (req, res) => {
-    res.json(await licencesService.detail(driverIdParam(req)))
+    res.json(await licencesService.detail(idParam(req, 'driverId', 'Driver not found.')))
   })
   router.patch('/licence-requests/:driverId', async (req, res) => {
-    const driverId = driverIdParam(req)
+    const driverId = idParam(req, 'driverId', 'Driver not found.')
     const decision = validate(licenceDecisionSchema, req.body)
     res.json(await licencesService.decide(currentUser(req).userId, driverId, decision))
   })

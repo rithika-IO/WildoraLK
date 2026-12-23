@@ -35,14 +35,16 @@ const TRANSITIONS: Record<
   reinstate: { from: 'suspended', to: 'approved', auditAction: 'licence.reinstated' },
 }
 
-function smsFor(decision: LicenceDecision): string {
+function smsFor(decision: LicenceDecision, cancelledBookings: number): string {
   switch (decision.decision) {
     case 'approve':
       return 'WildoraLK: your driver licence is approved. Open the app to get started.'
     case 'reject':
       return `WildoraLK: your application was not approved. Reason: ${decision.reason} Open the app to correct your details and send them again.`
     case 'suspend':
-      return `WildoraLK: your driver account is suspended. Reason: ${decision.reason}`
+      return `WildoraLK: your driver account is suspended. Reason: ${decision.reason}${
+        cancelledBookings > 0 ? ` Your future bookings (${cancelledBookings}) were cancelled.` : ''
+      }`
     case 'reinstate':
       return 'WildoraLK: your driver account is active again.'
   }
@@ -130,7 +132,7 @@ export function createLicencesService(deps: LicencesServiceDeps) {
       // must not turn into an error for the admin; the app shows the result anyway (D-03).
       if (record.phone) {
         await sms
-          .send(record.phone, smsFor(decision))
+          .send(record.phone, smsFor(decision, saved.cancelledBookings))
           .catch((err: unknown) => logger.error({ err, driverId }, 'Decision SMS failed'))
       }
       return detail(driverId)

@@ -67,12 +67,12 @@ function world(options: { status?: LicenceStatus; jeeps?: Jeep[]; smsFails?: boo
         record.licenceNo !== expected.licenceNo ||
         record.jeepPermitNo !== expected.jeepPermitNo
       ) {
-        return false
+        return null
       }
       record.licenceStatus = next.status
       record.statusReason = next.reason
       saved.push(decision)
-      return true
+      return { cancelledBookings: next.status === 'suspended' ? 2 : 0 }
     },
     async createJeep(input) {
       if (failWith.constraint) {
@@ -150,6 +150,7 @@ describe('licence decisions (US02)', () => {
     const w = world({ status: 'approved' })
     await w.decide({ decision: 'suspend', reviewed, reason: 'Repeated speeding.' })
     expect(w.record.licenceStatus).toBe('suspended')
+    expect(w.outbox.at(-1)).toContain('Your future bookings (2) were cancelled.')
     await w.decide({ decision: 'reinstate', reviewed, licenceExpiry: '2028-01-31' })
     expect(w.record).toMatchObject({ licenceStatus: 'approved', statusReason: null })
   })

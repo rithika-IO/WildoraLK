@@ -27,6 +27,12 @@ import {
   type OperatorOption,
   type RegisterJeepRequest,
 } from '../schemas/licenceAdmin.ts'
+import {
+  bookingSchema,
+  sessionsResponseSchema,
+  type Booking,
+  type SessionsResponse,
+} from '../schemas/sessions.ts'
 import type { PasswordLoginRequest, VisitorRegisterRequest } from '../schemas/passwordAuth.ts'
 
 /** Removes trailing slashes with a simple loop (a regex like /\/+$/ can be slow on bad input). */
@@ -214,6 +220,34 @@ export function createApiClient(
       return request('/api/v1/drivers/me/licence', meResponseSchema, {
         method: 'PUT',
         json: body,
+        auth: true,
+      })
+    },
+
+    // ---- Driver: park sessions and bookings (US03) ----
+
+    getSessions(date: string): Promise<SessionsResponse> {
+      return request(`/api/v1/sessions?${new URLSearchParams({ date })}`, sessionsResponseSchema, {
+        auth: true,
+      })
+    },
+
+    /** 409 SESSION_FULL, SESSION_CLOSED or ALREADY_BOOKED. */
+    bookSession(sessionId: string): Promise<Booking> {
+      return request(`/api/v1/sessions/${encodeURIComponent(sessionId)}/bookings`, bookingSchema, {
+        method: 'POST',
+        auth: true,
+      })
+    },
+
+    /** Bookings for sessions that have not started yet, soonest first. */
+    getMyBookings(): Promise<Booking[]> {
+      return request('/api/v1/drivers/me/bookings', z.array(bookingSchema), { auth: true })
+    },
+
+    async cancelBooking(bookingId: string): Promise<void> {
+      await send(`/api/v1/drivers/me/bookings/${encodeURIComponent(bookingId)}`, {
+        method: 'DELETE',
         auth: true,
       })
     },

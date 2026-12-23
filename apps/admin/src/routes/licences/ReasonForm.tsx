@@ -9,7 +9,7 @@ const COPY = {
     button: 'Reject request',
   },
   suspend: {
-    hint: 'Sent to the driver by text message. They lose access to driver features at once.',
+    hint: 'Sent to the driver by text message. They lose access at once and their future bookings are cancelled.',
     button: 'Suspend driver',
   },
 }
