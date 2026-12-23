@@ -27,6 +27,7 @@ import {
   type OperatorOption,
   type RegisterJeepRequest,
 } from '../schemas/licenceAdmin.ts'
+import { parkRulesSchema, type ParkRules, type UpdateRulesRequest } from '../schemas/rules.ts'
 import {
   bookingSchema,
   sessionsResponseSchema,
@@ -277,6 +278,19 @@ export function createApiClient(
         licenceDetailSchema,
         { method: 'PATCH', json: body, auth: true },
       )
+    },
+
+    getRules(): Promise<ParkRules> {
+      return request('/api/v1/admin/rules', parkRulesSchema, { auth: true })
+    },
+
+    /** 409 CONFLICT if another admin saved since `version` was loaded. */
+    updateRules(body: UpdateRulesRequest): Promise<ParkRules> {
+      return request('/api/v1/admin/rules', parkRulesSchema, {
+        method: 'PUT',
+        json: body,
+        auth: true,
+      })
     },
 
     getOperators(): Promise<OperatorOption[]> {

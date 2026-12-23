@@ -1,10 +1,11 @@
 import { formatSriLankanMobile, messageFor, type LicenceDetail } from '@wildoralk/shared'
 import { Banner } from '@wildoralk/ui'
-import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
+import { Card } from '../../components/Card.tsx'
 import { useLicenceDetail } from '../../hooks/useLicences.ts'
+import { formatDateTime } from '../../lib/dates.ts'
 import { ApproveForm } from './ApproveForm.tsx'
-import { actionLabel, formatDateTime } from './labels.ts'
+import { actionLabel } from './labels.ts'
 import { ReasonForm } from './ReasonForm.tsx'
 import { RegisterJeepForm } from './RegisterJeepForm.tsx'
 import { ReinstateForm } from './ReinstateForm.tsx'
@@ -132,15 +133,6 @@ function Detail({ licence }: { licence: LicenceDetail }) {
         </div>
       </div>
     </>
-  )
-}
-
-function Card({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="rounded-2xl bg-white p-6 shadow-card">
-      <h2 className="mb-4 font-display text-lg font-semibold text-ink">{title}</h2>
-      {children}
-    </section>
   )
 }
 

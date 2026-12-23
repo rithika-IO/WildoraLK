@@ -4,18 +4,17 @@ import { loadEnv } from '../../config/env.ts'
 import { hashPassword } from '../../lib/password.ts'
 import { createDb } from '../client.ts'
 import { createPool } from '../pool.ts'
-import {
-  DEFAULT_SESSION_CAPACITY,
-  SESSION_BLOCK,
-} from '../../modules/sessions/sessions.repository.ts'
+import { SESSION_BLOCK } from '../../modules/sessions/sessions.repository.ts'
 import {
   auditLogs,
   driverProfiles,
   operators,
+  parkSettings,
   roadSegments,
   safariSessions,
   sessionBookings,
   speciesRules,
+  speedZones,
   users,
   vehicles,
 } from '../schema/index.ts'
@@ -24,6 +23,7 @@ import {
   seedOperators,
   seedRoadSegments,
   seedSpeciesRules,
+  seedSpeedZones,
   seedUsers,
   seedVehicles,
 } from './data.ts'
@@ -57,7 +57,8 @@ try {
     // Child tables are listed too; CASCADE would also clear them, but being explicit is clearer.
     await tx.execute(
       sql`TRUNCATE refresh_tokens, login_codes, audit_logs, session_bookings, safari_sessions,
-          vehicles, driver_profiles, operators, road_segments, species_rules, users
+          vehicles, driver_profiles, operators, road_segments, speed_zones, species_rules,
+          park_settings, users
           RESTART IDENTITY CASCADE`,
     )
 
@@ -121,6 +122,9 @@ try {
     ])
 
     await tx.insert(speciesRules).values([...seedSpeciesRules])
+    const [rules] = await tx.insert(parkSettings).values({}).returning() // the column defaults
+    if (!rules) throw new Error('Park settings were not created')
+    await tx.insert(speedZones).values([...seedSpeedZones])
     await tx.insert(roadSegments).values(
       seedRoadSegments.map(({ coords, ...segment }) => ({
         ...segment,
@@ -136,7 +140,7 @@ try {
           slot,
           block: SESSION_BLOCK,
           // Tomorrow afternoon has one place, so a full session is always there to demo (TC105).
-          capacity: day === 1 && slot === 'afternoon' ? 1 : DEFAULT_SESSION_CAPACITY,
+          capacity: day === 1 && slot === 'afternoon' ? 1 : rules.sessionCapacity,
         })),
       ).flat(),
     )

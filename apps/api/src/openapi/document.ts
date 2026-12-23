@@ -13,10 +13,12 @@ import {
   licenceQueueQuerySchema,
   licenceResubmitRequestSchema,
   operatorOptionSchema,
+  parkRulesSchema,
   registerJeepRequestSchema,
   sessionsQuerySchema,
   sessionsResponseSchema,
   passwordLoginRequestSchema,
+  updateRulesRequestSchema,
   visitorRegisterRequestSchema,
   healthReportSchema,
   meResponseSchema,
@@ -47,7 +49,7 @@ export function createOpenApiDocument() {
     openapi: '3.1.0',
     info: {
       title: 'WildoraLK API',
-      version: '0.6.0',
+      version: '0.7.0',
       description:
         'Core API for the WildoraLK driver app, visitor app and admin console. Feature endpoints live under /api/v1. ' +
         'Send the access token as `Authorization: Bearer <token>`.',
@@ -60,6 +62,7 @@ export function createOpenApiDocument() {
       { name: 'Visitor and admin sign-in', description: 'Email and password (M1 task)' },
       { name: 'Park sessions', description: 'Places left and jeep bookings (US03)' },
       { name: 'Admin: licences', description: 'Licence queue, decisions and jeeps (US02)' },
+      { name: 'Admin: rules', description: 'Caps, turn length, speed limits, capacity (US18)' },
     ],
     paths: {
       '/health': {
@@ -337,6 +340,34 @@ export function createOpenApiDocument() {
             '400': errorResponse('VALIDATION_FAILED: missing check or reason, or expired licence.'),
             '404': errorResponse('NOT_FOUND.'),
             '409': errorResponse('CONFLICT: already decided, details changed, or no such jeep.'),
+            ...adminOnly,
+          },
+        },
+      },
+      '/api/v1/admin/rules': {
+        get: {
+          tags: ['Admin: rules'],
+          operationId: 'getRules',
+          summary: 'All park rules, their version, and what the last save changed',
+          security: [{ bearerAuth: [] }],
+          responses: {
+            '200': { description: 'The rules.', content: json(parkRulesSchema) },
+            ...adminOnly,
+          },
+        },
+        put: {
+          tags: ['Admin: rules'],
+          operationId: 'updateRules',
+          summary: 'Save the rules (audited; the version goes up by one)',
+          description:
+            'Send every rule with the `version` you loaded. Nothing is saved unless every value is in range. ' +
+            'Caps and turn lengths apply to new sightings only; session capacity applies to sessions that have not started.',
+          security: [{ bearerAuth: [] }],
+          requestBody: { content: json(updateRulesRequestSchema) },
+          responses: {
+            '200': { description: 'Saved.', content: json(parkRulesSchema) },
+            '400': errorResponse('VALIDATION_FAILED, with each field that is out of range.'),
+            '409': errorResponse('CONFLICT: another admin saved since you loaded the rules.'),
             ...adminOnly,
           },
         },

@@ -36,6 +36,7 @@ const app = createApp({
   passwordAuth: { passwordAuthService, secureCookies },
   licences: { licencesService: services.licencesService, accessTokens },
   sessions: { sessionsService: services.sessionsService, accessTokens },
+  rules: { rulesService: services.rulesService, accessTokens },
   trustProxyHops: env.TRUST_PROXY_HOPS,
 })
 

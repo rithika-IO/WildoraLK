@@ -10,11 +10,16 @@ import {
 } from '@wildoralk/shared'
 import { and, asc, count, eq, gte, inArray, ne, sql } from 'drizzle-orm'
 import type { Database } from '../../db/client.ts'
-import { driverProfiles, safariSessions, sessionBookings, vehicles } from '../../db/schema/index.ts'
+import {
+  driverProfiles,
+  parkSettings,
+  safariSessions,
+  sessionBookings,
+  vehicles,
+} from '../../db/schema/index.ts'
 
-/** Used for sessions created automatically. Admins will set capacity per session in US18. */
+/** The block of the sessions that are created automatically. */
 export const SESSION_BLOCK = 'Block 1'
-export const DEFAULT_SESSION_CAPACITY = 30
 
 /** A transaction, as Drizzle passes it to db.transaction(async (tx) => ...). */
 type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
@@ -109,21 +114,26 @@ export function createSessionsRepository(db: Database) {
     },
 
     /**
-     * Makes sure the two daily sessions exist. ON CONFLICT DO NOTHING makes it safe to call any
-     * number of times, even at the same moment, and never touches a session an admin changed.
+     * Makes sure the two daily sessions exist, with the capacity from the park rules (US18).
+     * ON CONFLICT DO NOTHING makes it safe to call any number of times, even at the same moment.
      */
     async ensureSessions(date: string): Promise<void> {
-      await db
-        .insert(safariSessions)
-        .values(
-          SESSION_SLOTS.map((slot) => ({
-            date,
-            slot,
-            block: SESSION_BLOCK,
-            capacity: DEFAULT_SESSION_CAPACITY,
-          })),
-        )
-        .onConflictDoNothing()
+      const inBlock = and(eq(safariSessions.date, date), eq(safariSessions.block, SESSION_BLOCK))
+      if ((await db.$count(safariSessions, inBlock)) >= SESSION_SLOTS.length) return
+
+      await db.transaction(async (tx) => {
+        // FOR SHARE: a capacity change being saved right now finishes first, so a new session
+        // can never be created with the old value and then missed by that change.
+        const [rules] = await tx
+          .select({ capacity: parkSettings.sessionCapacity })
+          .from(parkSettings)
+          .for('share')
+        if (!rules) throw new Error('park_settings is empty: run npm run db:migrate')
+        await tx
+          .insert(safariSessions)
+          .values(SESSION_SLOTS.map((slot) => ({ date, slot, block: SESSION_BLOCK, ...rules })))
+          .onConflictDoNothing()
+      })
     },
 
     /** One query for all sessions of a day, with the places left counted by the database. */

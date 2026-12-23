@@ -37,6 +37,7 @@ export function buildRealApp() {
     passwordAuth: { passwordAuthService, secureCookies: false, rateLimits: false },
     licences: { licencesService, accessTokens },
     sessions: { sessionsService: services.sessionsService, accessTokens },
+    rules: { rulesService: services.rulesService, accessTokens },
   })
 
   /** The 6-digit code in the newest text to this number. */
