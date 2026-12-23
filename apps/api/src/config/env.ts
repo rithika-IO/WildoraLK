@@ -20,6 +20,9 @@ const envSchema = z.object({
         .filter(Boolean),
     ),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  // Signs access tokens. At least 32 random characters; generate one with:
+  // node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+  JWT_SECRET: z.string().min(32, 'must be at least 32 characters'),
 })
 
 export type Env = z.infer<typeof envSchema>

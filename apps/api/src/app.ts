@@ -1,11 +1,13 @@
+import cookieParser from 'cookie-parser'
 import cors from 'cors'
-import express, { type Express } from 'express'
+import express, { Router, type Express } from 'express'
 import helmet from 'helmet'
 import type { Logger } from 'pino'
 import { pinoHttp } from 'pino-http'
 import type { Queryable } from './db/pool.ts'
 import { errorHandler } from './middleware/errorHandler.ts'
 import { notFound } from './middleware/notFound.ts'
+import { createAuthRouter, type AuthRoutesDeps } from './modules/auth/auth.routes.ts'
 import { createDocsRouter } from './modules/docs/docs.routes.ts'
 import { createHealthRouter } from './modules/health/health.routes.ts'
 
@@ -15,17 +17,20 @@ export interface AppDependencies {
   corsOrigins: string[]
   /** Serve /openapi.json and /docs. Off in production so the API surface is not advertised. */
   enableDocs?: boolean
+  /** Feature modules under /api/v1. Optional so small tests can build the app without them. */
+  auth?: AuthRoutesDeps
 }
 
 /**
  * Builds the Express app without starting a server. Dependencies are passed in
- * (dependency injection), so tests can supply a fake database and a silent logger.
+ * (dependency injection), so tests can supply fakes and only the modules they need.
  */
 export function createApp({
   db,
   logger,
   corsOrigins,
   enableDocs = false,
+  auth,
 }: AppDependencies): Express {
   const app = express()
 
@@ -36,11 +41,18 @@ export function createApp({
   if (enableDocs) app.use(createDocsRouter())
 
   app.use(helmet()) // secure HTTP headers; also hides "X-Powered-By: Express"
-  app.use(cors({ origin: corsOrigins })) // only our own web apps may call the API from a browser
+  // Only our own web apps may call the API from a browser. `credentials` lets them send the
+  // refresh-token cookie; it requires an explicit origin list (never '*').
+  app.use(cors({ origin: corsOrigins, credentials: true }))
   app.use(express.json({ limit: '100kb' })) // parse JSON bodies, reject oversized ones
+  app.use(cookieParser()) // fills req.cookies (only the refresh-token cookie is used)
 
-  // Modules. Feature routes will be mounted under /api/v1 as each module is built.
   app.use('/health', createHealthRouter({ db, logger }))
+
+  // Feature modules live under /api/v1 so a future v2 can run alongside without breaking apps.
+  const v1 = Router()
+  if (auth) v1.use(createAuthRouter(auth))
+  app.use('/api/v1', v1)
 
   // These two must stay last.
   app.use(notFound)

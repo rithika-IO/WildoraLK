@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { loadEnv } from '../src/config/env.ts'
 
-const validEnv = { DATABASE_URL: 'postgres://wildora:secret@localhost:5433/wildora' }
+const validEnv = {
+  DATABASE_URL: 'postgres://wildora:secret@localhost:5433/wildora',
+  JWT_SECRET: 'test-secret-that-is-at-least-32-characters-long',
+}
 
 describe('loadEnv', () => {
   it('applies defaults when only the required variable is set', () => {
@@ -27,13 +30,17 @@ describe('loadEnv', () => {
   })
 
   it('fails with a message naming the variable when DATABASE_URL is missing', () => {
-    expect(() => loadEnv({})).toThrow(/DATABASE_URL/)
+    expect(() => loadEnv({ JWT_SECRET: validEnv.JWT_SECRET })).toThrow(/DATABASE_URL/)
   })
 
   it('rejects a database URL that is not PostgreSQL', () => {
     expect(() => loadEnv({ DATABASE_URL: 'mysql://localhost/wildora' })).toThrow(
       /must be a postgres:\/\/ URL/,
     )
+  })
+
+  it('rejects a JWT secret that is too short to be safe', () => {
+    expect(() => loadEnv({ ...validEnv, JWT_SECRET: 'short' })).toThrow(/JWT_SECRET/)
   })
 
   it('rejects an out-of-range port', () => {

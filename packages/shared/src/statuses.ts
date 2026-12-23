@@ -4,8 +4,11 @@
  * value can never exist in one place but not the other.
  */
 
-/** A driver's licence goes through admin verification before the driver can book sessions. */
-export const LICENCE_STATUSES = ['pending', 'approved', 'rejected'] as const
+/**
+ * A driver's licence goes through admin verification before the driver can use driver features.
+ * Only 'approved' drivers may book sessions or see the sighting board (US01, US02).
+ */
+export const LICENCE_STATUSES = ['pending', 'approved', 'rejected', 'suspended'] as const
 export type LicenceStatus = (typeof LICENCE_STATUSES)[number]
 
 /** A safari operator (jeep company) is verified by an admin before it is listed to visitors. */

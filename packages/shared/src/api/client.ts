@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import type { ErrorCode } from '../errors.ts'
 import { errorResponseSchema } from '../schemas/common.ts'
 import { healthReportSchema, type HealthReport } from '../schemas/health.ts'
 
@@ -9,14 +10,19 @@ function trimTrailingSlashes(url: string): string {
   return url.slice(0, end)
 }
 
-/** Thrown when the API answers with an error status. `status` is the HTTP status code. */
+/**
+ * Thrown when the API answers with an error status. Apps branch on `code`
+ * (e.g. 'LICENCE_NOT_APPROVED'), not on the message text.
+ */
 export class ApiError extends Error {
   readonly status: number
+  readonly code: ErrorCode | undefined
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code?: ErrorCode) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.code = code
   }
 }
 
@@ -46,10 +52,11 @@ export function createApiClient(baseUrl: string, fetchImpl: typeof fetch = fetch
     const accepted = acceptStatuses?.includes(response.status) ?? response.ok
     if (!accepted) {
       const parsedError = errorResponseSchema.safeParse(body)
-      const message = parsedError.success
-        ? parsedError.data.error.message
-        : `Request failed with status ${response.status}`
-      throw new ApiError(response.status, message)
+      if (parsedError.success) {
+        const { message, code } = parsedError.data.error
+        throw new ApiError(response.status, message, code)
+      }
+      throw new ApiError(response.status, `Request failed with status ${response.status}`)
     }
     return schema.parse(body)
   }

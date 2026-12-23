@@ -34,11 +34,26 @@ describe('createApiClient', () => {
     await expect(createApiClient('http://api', fetchImpl).getHealth()).resolves.toEqual(degraded)
   })
 
-  it('throws ApiError with the API message for other error statuses', async () => {
-    const { fetchImpl } = fakeFetch(500, { error: { message: 'Internal server error' } })
+  it('throws ApiError with the API message and code for other error statuses', async () => {
+    const { fetchImpl } = fakeFetch(500, {
+      error: { code: 'INTERNAL', message: 'Internal server error' },
+    })
     const promise = createApiClient('http://api', fetchImpl).getHealth()
     await expect(promise).rejects.toBeInstanceOf(ApiError)
-    await expect(promise).rejects.toMatchObject({ status: 500, message: 'Internal server error' })
+    await expect(promise).rejects.toMatchObject({
+      status: 500,
+      code: 'INTERNAL',
+      message: 'Internal server error',
+    })
+  })
+
+  it('still throws a useful ApiError when the error body is not in our format', async () => {
+    const { fetchImpl } = fakeFetch(502, '<html>Bad gateway</html>')
+    await expect(createApiClient('http://api', fetchImpl).getHealth()).rejects.toMatchObject({
+      status: 502,
+      code: undefined,
+      message: 'Request failed with status 502',
+    })
   })
 
   it('rejects a response that does not match the contract', async () => {

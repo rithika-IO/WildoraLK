@@ -1,4 +1,6 @@
 /**
+ * Drivers have no password (they sign in with phone + one-time code); visitors and admins do.
+ *
  * Fixed development data. Everything here is DUMMY data (allowed by the module leader):
  * names, licence numbers and plates are invented and marked "demo". Fixed UUIDs mean every
  * teammate gets identical rows, so API examples and bug reports can refer to the same IDs.
