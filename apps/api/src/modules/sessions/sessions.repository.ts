@@ -1,0 +1,249 @@
+import {
+  colomboDate,
+  SESSION_SLOTS,
+  sessionStartsAt,
+  type Booking,
+  type LicenceStatus,
+  type ParkSession,
+  type SessionSlot,
+  type SessionStatus,
+} from '@wildoralk/shared'
+import { and, asc, count, eq, gte, inArray, ne, sql } from 'drizzle-orm'
+import type { Database } from '../../db/client.ts'
+import { driverProfiles, safariSessions, sessionBookings, vehicles } from '../../db/schema/index.ts'
+
+/** Used for sessions created automatically. Admins will set capacity per session in US18. */
+export const SESSION_BLOCK = 'Block 1'
+export const DEFAULT_SESSION_CAPACITY = 30
+
+/** A transaction, as Drizzle passes it to db.transaction(async (tx) => ...). */
+type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
+
+/** Everything the booking rules need, read while the rows are locked. */
+export interface BookingFacts {
+  driver: {
+    driverId: string
+    vehicleId: string | null
+    licenceStatus: LicenceStatus
+    licenceExpiry: string | null
+  } | null
+  session: { date: string; slot: SessionSlot; status: SessionStatus; capacity: number } | null
+  activeBookings: number
+  driverHasBooking: boolean
+  jeepHasBooking: boolean
+}
+
+/** Cancelled bookings do not take a place; booked and completed ones do. */
+const active = ne(sessionBookings.status, 'cancelled')
+
+/**
+ * Cancels a driver's bookings for sessions that have not started. Takes a transaction because
+ * a suspension (licences module) must cancel them together with the status change: either both
+ * happen or neither does.
+ */
+export async function cancelFutureBookings(tx: Transaction, driverId: string, at: Date) {
+  const rows = await tx
+    .select({
+      bookingId: sessionBookings.bookingId,
+      date: safariSessions.date,
+      slot: safariSessions.slot,
+    })
+    .from(sessionBookings)
+    .innerJoin(safariSessions, eq(safariSessions.sessionId, sessionBookings.sessionId))
+    .where(
+      and(
+        eq(sessionBookings.driverId, driverId),
+        eq(sessionBookings.status, 'booked'),
+        gte(safariSessions.date, colomboDate(at)),
+      ),
+    )
+  const ids = rows
+    .filter((row) => sessionStartsAt(row.date, row.slot) > at)
+    .map((row) => row.bookingId)
+  if (ids.length === 0) return 0
+  const cancelled = await tx
+    .update(sessionBookings)
+    .set({ status: 'cancelled' })
+    .where(and(inArray(sessionBookings.bookingId, ids), eq(sessionBookings.status, 'booked')))
+    .returning({ bookingId: sessionBookings.bookingId })
+  return cancelled.length
+}
+
+/** Database access for park sessions and bookings (US03). */
+export function createSessionsRepository(db: Database) {
+  const bookingColumns = {
+    bookingId: sessionBookings.bookingId,
+    sessionId: sessionBookings.sessionId,
+    date: safariSessions.date,
+    slot: safariSessions.slot,
+    block: safariSessions.block,
+    jeepRegNo: vehicles.regNo,
+  }
+
+  function selectBookings() {
+    return db
+      .select({ ...bookingColumns, status: sessionBookings.status })
+      .from(sessionBookings)
+      .innerJoin(safariSessions, eq(safariSessions.sessionId, sessionBookings.sessionId))
+      .innerJoin(vehicles, eq(vehicles.vehicleId, sessionBookings.vehicleId))
+      .innerJoin(driverProfiles, eq(driverProfiles.driverId, sessionBookings.driverId))
+  }
+
+  const toBooking = (row: Omit<Booking, 'startsAt'>): Booking => ({
+    bookingId: row.bookingId,
+    sessionId: row.sessionId,
+    date: row.date,
+    slot: row.slot,
+    block: row.block,
+    jeepRegNo: row.jeepRegNo,
+    startsAt: sessionStartsAt(row.date, row.slot).toISOString(),
+  })
+
+  return {
+    async findLicenceStatus(userId: string): Promise<LicenceStatus | null> {
+      const [row] = await db
+        .select({ status: driverProfiles.licenceStatus })
+        .from(driverProfiles)
+        .where(eq(driverProfiles.userId, userId))
+      return row?.status ?? null
+    },
+
+    /**
+     * Makes sure the two daily sessions exist. ON CONFLICT DO NOTHING makes it safe to call any
+     * number of times, even at the same moment, and never touches a session an admin changed.
+     */
+    async ensureSessions(date: string): Promise<void> {
+      await db
+        .insert(safariSessions)
+        .values(
+          SESSION_SLOTS.map((slot) => ({
+            date,
+            slot,
+            block: SESSION_BLOCK,
+            capacity: DEFAULT_SESSION_CAPACITY,
+          })),
+        )
+        .onConflictDoNothing()
+    },
+
+    /** One query for all sessions of a day, with the places left counted by the database. */
+    async listByDate(date: string, userId: string): Promise<ParkSession[]> {
+      const mine = sql<string | null>`(array_agg(${sessionBookings.bookingId}) filter (
+        where ${driverProfiles.userId} = ${userId}))[1]`
+      const rows = await db
+        .select({
+          sessionId: safariSessions.sessionId,
+          date: safariSessions.date,
+          slot: safariSessions.slot,
+          block: safariSessions.block,
+          status: safariSessions.status,
+          capacity: safariSessions.capacity,
+          taken: count(sessionBookings.bookingId),
+          myBookingId: mine,
+        })
+        .from(safariSessions)
+        .leftJoin(
+          sessionBookings,
+          and(eq(sessionBookings.sessionId, safariSessions.sessionId), active),
+        )
+        .leftJoin(driverProfiles, eq(driverProfiles.driverId, sessionBookings.driverId))
+        .where(eq(safariSessions.date, date))
+        .groupBy(safariSessions.sessionId)
+        .orderBy(asc(safariSessions.slot), asc(safariSessions.block))
+      return rows.map(({ taken, ...row }) => ({
+        ...row,
+        startsAt: sessionStartsAt(row.date, row.slot).toISOString(),
+        placesLeft: Math.max(0, row.capacity - taken),
+      }))
+    },
+
+    /**
+     * Books a place without ever overbooking.
+     *
+     * The problem: with 1 place left, two requests can both count "29 of 30" and both insert.
+     * The solution: SELECT ... FOR UPDATE locks the session row. The second request waits at
+     * that line until the first one commits, and then counts 30.
+     *
+     * The driver's row is locked too (FOR SHARE), so a suspension cannot slip in between the
+     * check and the insert. `check` holds the rules; it throws to refuse the booking.
+     */
+    async book(
+      userId: string,
+      sessionId: string,
+      check: (facts: BookingFacts) => { driverId: string; vehicleId: string },
+    ): Promise<string> {
+      return db.transaction(async (tx) => {
+        const [driver] = await tx
+          .select({
+            driverId: driverProfiles.driverId,
+            vehicleId: driverProfiles.vehicleId,
+            licenceStatus: driverProfiles.licenceStatus,
+            licenceExpiry: driverProfiles.licenceExpiry,
+          })
+          .from(driverProfiles)
+          .where(eq(driverProfiles.userId, userId))
+          .for('share')
+        const [session] = await tx
+          .select({
+            date: safariSessions.date,
+            slot: safariSessions.slot,
+            status: safariSessions.status,
+            capacity: safariSessions.capacity,
+          })
+          .from(safariSessions)
+          .where(eq(safariSessions.sessionId, sessionId))
+          .for('update')
+        // A separate query after the lock, so it sees bookings that were committed meanwhile.
+        const bookings = await tx
+          .select({ driverId: sessionBookings.driverId, vehicleId: sessionBookings.vehicleId })
+          .from(sessionBookings)
+          .where(and(eq(sessionBookings.sessionId, sessionId), active))
+
+        const allowed = check({
+          driver: driver ?? null,
+          session: session ?? null,
+          activeBookings: bookings.length,
+          driverHasBooking: bookings.some((b) => b.driverId === driver?.driverId),
+          jeepHasBooking: bookings.some((b) => b.vehicleId === driver?.vehicleId),
+        })
+        const [created] = await tx
+          .insert(sessionBookings)
+          .values({ sessionId, ...allowed })
+          .returning({ bookingId: sessionBookings.bookingId })
+        if (!created) throw new Error('Insert into session_bookings returned no row')
+        return created.bookingId
+      })
+    },
+
+    /** Only ever returns the caller's own booking, so ids of other drivers reveal nothing. */
+    async findOwnBooking(userId: string, bookingId: string) {
+      const [row] = await selectBookings().where(
+        and(eq(sessionBookings.bookingId, bookingId), eq(driverProfiles.userId, userId)),
+      )
+      return row ? { booking: toBooking(row), status: row.status } : null
+    },
+
+    async listUpcoming(userId: string, now: Date): Promise<Booking[]> {
+      const rows = await selectBookings()
+        .where(
+          and(
+            eq(driverProfiles.userId, userId),
+            eq(sessionBookings.status, 'booked'),
+            gte(safariSessions.date, colomboDate(now)),
+          ),
+        )
+        .orderBy(asc(safariSessions.date), asc(safariSessions.slot))
+      return rows.map(toBooking).filter((booking) => new Date(booking.startsAt) > now)
+    },
+
+    /** The place is free again at once, because cancelled bookings are not counted. */
+    async cancel(bookingId: string): Promise<void> {
+      await db
+        .update(sessionBookings)
+        .set({ status: 'cancelled' })
+        .where(and(eq(sessionBookings.bookingId, bookingId), eq(sessionBookings.status, 'booked')))
+    },
+  }
+}
+
+export type SessionsRepository = ReturnType<typeof createSessionsRepository>

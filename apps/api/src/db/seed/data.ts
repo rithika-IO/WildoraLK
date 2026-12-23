@@ -166,7 +166,3 @@ export const seedRoadSegments = [
     ],
   },
 ] as const
-
-export const SESSION_DAYS_AHEAD = 7
-export const SESSION_BLOCK = 'Block 1'
-export const SESSION_CAPACITY = 30 // dummy cap on jeeps per session

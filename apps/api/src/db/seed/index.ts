@@ -1,9 +1,13 @@
-import { colomboDate, SESSION_SLOTS } from '@wildoralk/shared'
-import { and, eq, sql } from 'drizzle-orm'
+import { BOOKING_WINDOW_DAYS, colomboDate, SESSION_SLOTS } from '@wildoralk/shared'
+import { eq, sql } from 'drizzle-orm'
 import { loadEnv } from '../../config/env.ts'
 import { hashPassword } from '../../lib/password.ts'
 import { createDb } from '../client.ts'
 import { createPool } from '../pool.ts'
+import {
+  DEFAULT_SESSION_CAPACITY,
+  SESSION_BLOCK,
+} from '../../modules/sessions/sessions.repository.ts'
 import {
   auditLogs,
   driverProfiles,
@@ -17,9 +21,6 @@ import {
 } from '../schema/index.ts'
 import {
   SEED_IDS,
-  SESSION_BLOCK,
-  SESSION_CAPACITY,
-  SESSION_DAYS_AHEAD,
   seedOperators,
   seedRoadSegments,
   seedSpeciesRules,
@@ -129,28 +130,30 @@ try {
 
     // Morning and afternoon sessions for today and the next six days.
     await tx.insert(safariSessions).values(
-      Array.from({ length: SESSION_DAYS_AHEAD }, (_, day) =>
+      Array.from({ length: BOOKING_WINDOW_DAYS }, (_, day) =>
         SESSION_SLOTS.map((slot) => ({
           date: colomboDate(now, day),
           slot,
           block: SESSION_BLOCK,
-          capacity: SESSION_CAPACITY,
+          // Tomorrow afternoon has one place, so a full session is always there to demo (TC105).
+          capacity: day === 1 && slot === 'afternoon' ? 1 : DEFAULT_SESSION_CAPACITY,
         })),
       ).flat(),
     )
 
-    // The approved driver already has jeep 1 booked into tomorrow morning's session.
-    const [tomorrowMorning] = await tx
-      .select({ sessionId: safariSessions.sessionId })
+    // Tomorrow: the approved driver has the morning, the owner fills the one-place afternoon.
+    const tomorrow = await tx
+      .select({ sessionId: safariSessions.sessionId, slot: safariSessions.slot })
       .from(safariSessions)
-      .where(and(eq(safariSessions.date, colomboDate(now, 1)), eq(safariSessions.slot, 'morning')))
-    if (!tomorrowMorning) throw new Error('Seed sessions were not created')
-
-    await tx.insert(sessionBookings).values({
-      sessionId: tomorrowMorning.sessionId,
-      driverId: D.approved,
-      vehicleId: V.jeep1,
-    })
+      .where(eq(safariSessions.date, colomboDate(now, 1)))
+    await tx.insert(sessionBookings).values(
+      tomorrow.map(({ sessionId, slot }) => ({
+        sessionId,
+        ...(slot === 'morning'
+          ? { driverId: D.approved, vehicleId: V.jeep1 }
+          : { driverId: D.owner, vehicleId: V.jeep2 }),
+      })),
+    )
 
     await tx.insert(auditLogs).values({
       actorId: U.admin,

@@ -13,6 +13,8 @@ import { createLicencesRepository } from './modules/licences/licences.repository
 import { createLicencesService } from './modules/licences/licences.service.ts'
 import { createAccountsRepository } from './modules/passwordAuth/accounts.repository.ts'
 import { createPasswordAuthService } from './modules/passwordAuth/passwordAuth.service.ts'
+import { createSessionsRepository } from './modules/sessions/sessions.repository.ts'
+import { createSessionsService } from './modules/sessions/sessions.service.ts'
 import { createUsersRepository } from './modules/users/users.repository.ts'
 
 /**
@@ -55,6 +57,7 @@ export function createServices(
     sms,
     logger,
   })
+  const sessionsService = createSessionsService({ sessions: createSessionsRepository(db), logger })
   return {
     accessTokens,
     users,
@@ -62,6 +65,7 @@ export function createServices(
     driverAuthService,
     passwordAuthService,
     licencesService,
+    sessionsService,
   }
 }
 

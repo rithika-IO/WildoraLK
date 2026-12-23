@@ -36,6 +36,7 @@ export function buildRealApp() {
     driverAuth: { driverAuthService, accessTokens, rateLimits: false },
     passwordAuth: { passwordAuthService, secureCookies: false, rateLimits: false },
     licences: { licencesService, accessTokens },
+    sessions: { sessionsService: services.sessionsService, accessTokens },
   })
 
   /** The 6-digit code in the newest text to this number. */
