@@ -9,4 +9,4 @@ export const API_URL: string = import.meta.env.VITE_API_URL ?? 'http://localhost
  * script on the page (including an injected one) could read it.
  */
 export const session = createAuthSession(API_URL, { credentials: 'include' })
-export const { api } = session
+export const { api, withAuth } = session

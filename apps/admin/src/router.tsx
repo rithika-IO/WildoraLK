@@ -1,13 +1,15 @@
 import { createBrowserRouter } from 'react-router'
 import { HomePage } from './routes/HomePage.tsx'
+import { LicenceDetailPage } from './routes/licences/LicenceDetailPage.tsx'
+import { LicenceQueuePage } from './routes/licences/LicenceQueuePage.tsx'
 import { NotFoundPage } from './routes/NotFoundPage.tsx'
 import { RequireAdmin } from './routes/RequireAdmin.tsx'
 import { RootLayout } from './routes/RootLayout.tsx'
 import { SignInPage } from './routes/SignInPage.tsx'
 
 /**
- * Every page except sign-in is inside <RequireAdmin>, so new admin pages (licence queue in
- * US02, rules, appeals) are protected just by being added there.
+ * Every page except sign-in is inside <RequireAdmin>, so new admin pages (rules, appeals)
+ * are protected just by being added there.
  */
 export const router = createBrowserRouter([
   {
@@ -19,6 +21,8 @@ export const router = createBrowserRouter([
         element: <RequireAdmin />,
         children: [
           { index: true, element: <HomePage /> },
+          { path: 'licences', element: <LicenceQueuePage /> },
+          { path: 'licences/:driverId', element: <LicenceDetailPage /> },
           { path: '*', element: <NotFoundPage /> },
         ],
       },

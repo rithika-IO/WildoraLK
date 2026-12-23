@@ -1,4 +1,4 @@
-import { SESSION_SLOTS } from '@wildoralk/shared'
+import { colomboDate, SESSION_SLOTS } from '@wildoralk/shared'
 import { and, eq, sql } from 'drizzle-orm'
 import { loadEnv } from '../../config/env.ts'
 import { hashPassword } from '../../lib/password.ts'
@@ -39,12 +39,6 @@ if (env.NODE_ENV === 'production') {
 
 // Every seeded account shares one development password. Override with SEED_PASSWORD in .env.
 const SEED_PASSWORD = process.env.SEED_PASSWORD ?? 'wildora-dev-password'
-
-/** YYYY-MM-DD for "today + n days" in Sri Lanka time, so sessions always start from today. */
-function colomboDate(daysFromToday: number): string {
-  const day = new Date(Date.now() + daysFromToday * 24 * 60 * 60 * 1000)
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo' }).format(day)
-}
 
 function toLineStringWkt(coords: readonly (readonly [number, number])[]): string {
   return `LINESTRING(${coords.map(([lon, lat]) => `${lon} ${lat}`).join(', ')})`
@@ -137,7 +131,7 @@ try {
     await tx.insert(safariSessions).values(
       Array.from({ length: SESSION_DAYS_AHEAD }, (_, day) =>
         SESSION_SLOTS.map((slot) => ({
-          date: colomboDate(day),
+          date: colomboDate(now, day),
           slot,
           block: SESSION_BLOCK,
           capacity: SESSION_CAPACITY,
@@ -149,7 +143,7 @@ try {
     const [tomorrowMorning] = await tx
       .select({ sessionId: safariSessions.sessionId })
       .from(safariSessions)
-      .where(and(eq(safariSessions.date, colomboDate(1)), eq(safariSessions.slot, 'morning')))
+      .where(and(eq(safariSessions.date, colomboDate(now, 1)), eq(safariSessions.slot, 'morning')))
     if (!tomorrowMorning) throw new Error('Seed sessions were not created')
 
     await tx.insert(sessionBookings).values({

@@ -1,4 +1,4 @@
-import type { z } from 'zod'
+import { z } from 'zod'
 import type { ErrorCode } from '../errors.ts'
 import {
   authSessionSchema,
@@ -14,6 +14,19 @@ import {
   type LicenceResubmitRequest,
 } from '../schemas/driverAuth.ts'
 import { healthReportSchema, type HealthReport } from '../schemas/health.ts'
+import {
+  jeepSchema,
+  licenceDetailSchema,
+  licenceQueuePageSchema,
+  operatorOptionSchema,
+  type Jeep,
+  type LicenceDecision,
+  type LicenceDetail,
+  type LicenceQueuePage,
+  type LicenceQueueQuery,
+  type OperatorOption,
+  type RegisterJeepRequest,
+} from '../schemas/licenceAdmin.ts'
 import type { PasswordLoginRequest, VisitorRegisterRequest } from '../schemas/passwordAuth.ts'
 
 /** Removes trailing slashes with a simple loop (a regex like /\/+$/ can be slow on bad input). */
@@ -200,6 +213,45 @@ export function createApiClient(
     resubmitLicence(body: LicenceResubmitRequest): Promise<MeResponse> {
       return request('/api/v1/drivers/me/licence', meResponseSchema, {
         method: 'PUT',
+        json: body,
+        auth: true,
+      })
+    },
+
+    // ---- Admin: licences and jeeps (US02) ----
+
+    getLicenceQueue(query: Partial<LicenceQueueQuery> = {}): Promise<LicenceQueuePage> {
+      const params = new URLSearchParams()
+      for (const [key, value] of Object.entries(query)) params.set(key, String(value))
+      return request(`/api/v1/admin/licence-requests?${params}`, licenceQueuePageSchema, {
+        auth: true,
+      })
+    },
+
+    getLicenceDetail(driverId: string): Promise<LicenceDetail> {
+      return request(
+        `/api/v1/admin/licence-requests/${encodeURIComponent(driverId)}`,
+        licenceDetailSchema,
+        { auth: true },
+      )
+    },
+
+    /** 409 CONFLICT if someone else decided first or the driver changed their details. */
+    decideLicence(driverId: string, body: LicenceDecision): Promise<LicenceDetail> {
+      return request(
+        `/api/v1/admin/licence-requests/${encodeURIComponent(driverId)}`,
+        licenceDetailSchema,
+        { method: 'PATCH', json: body, auth: true },
+      )
+    },
+
+    getOperators(): Promise<OperatorOption[]> {
+      return request('/api/v1/admin/operators', z.array(operatorOptionSchema), { auth: true })
+    },
+
+    registerJeep(body: RegisterJeepRequest): Promise<Jeep> {
+      return request('/api/v1/admin/vehicles', jeepSchema, {
+        method: 'POST',
         json: body,
         auth: true,
       })

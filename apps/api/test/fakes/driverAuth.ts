@@ -71,9 +71,9 @@ export function driverAuthWorld() {
     },
     async resubmit(userId, _previous, details) {
       const profile = profiles.find((p) => p.userId === userId)
-      if (profile) {
-        Object.assign(profile, details, { licenceStatus: 'pending', statusReason: null })
-      }
+      if (!profile) return false
+      Object.assign(profile, details, { licenceStatus: 'pending', statusReason: null })
+      return true
     },
   }
 

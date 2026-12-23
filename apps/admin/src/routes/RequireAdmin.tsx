@@ -18,7 +18,7 @@ export function RequireAdmin() {
   }
   if (state.status !== 'signedIn') {
     // Remember where they were going, so sign-in can send them back there.
-    return <Navigate to="/sign-in" replace state={{ from: location.pathname }} />
+    return <Navigate to="/sign-in" replace state={{ from: location.pathname + location.search }} />
   }
   return <Outlet />
 }

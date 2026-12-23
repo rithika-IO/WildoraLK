@@ -8,7 +8,9 @@ import { createRefreshTokensRepository } from './modules/auth/refreshTokens.repo
 import { createDriverAuthService } from './modules/driverAuth/driverAuth.service.ts'
 import { createDriversRepository } from './modules/driverAuth/drivers.repository.ts'
 import { createLoginCodesRepository } from './modules/driverAuth/loginCodes.repository.ts'
-import { createLogSmsSender, type SmsSender } from './modules/driverAuth/sms.ts'
+import { createLogSmsSender, type SmsSender } from './lib/sms.ts'
+import { createLicencesRepository } from './modules/licences/licences.repository.ts'
+import { createLicencesService } from './modules/licences/licences.service.ts'
 import { createAccountsRepository } from './modules/passwordAuth/accounts.repository.ts'
 import { createPasswordAuthService } from './modules/passwordAuth/passwordAuth.service.ts'
 import { createUsersRepository } from './modules/users/users.repository.ts'
@@ -24,6 +26,8 @@ export function createServices(
   logger: Logger,
   overrides: { sms?: SmsSender } = {},
 ) {
+  // Texts are printed in the terminal during development; never in production.
+  const sms = overrides.sms ?? createLogSmsSender(logger, env.NODE_ENV !== 'production')
   const accessTokens = createAccessTokens(env.JWT_SECRET)
   const users = createUsersRepository(db)
   const authService = createAuthService({
@@ -36,8 +40,7 @@ export function createServices(
     drivers: createDriversRepository(db),
     users,
     loginCodes: createLoginCodesRepository(db),
-    // Codes are printed in the terminal during development; never in production.
-    sms: overrides.sms ?? createLogSmsSender(logger, env.NODE_ENV !== 'production'),
+    sms,
     authService,
     codeKey: deriveKey(env.JWT_SECRET, 'login-codes'),
     logger,
@@ -47,7 +50,19 @@ export function createServices(
     authService,
     logger,
   })
-  return { accessTokens, users, authService, driverAuthService, passwordAuthService }
+  const licencesService = createLicencesService({
+    licences: createLicencesRepository(db),
+    sms,
+    logger,
+  })
+  return {
+    accessTokens,
+    users,
+    authService,
+    driverAuthService,
+    passwordAuthService,
+    licencesService,
+  }
 }
 
 export type Services = ReturnType<typeof createServices>

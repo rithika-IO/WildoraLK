@@ -5,17 +5,31 @@ import {
   driverCodeVerifySchema,
   driverRegisterRequestSchema,
   errorResponseSchema,
+  jeepSchema,
+  licenceDecisionSchema,
+  licenceDetailSchema,
+  licenceQueuePageSchema,
+  licenceQueueQuerySchema,
   licenceResubmitRequestSchema,
+  operatorOptionSchema,
+  registerJeepRequestSchema,
   passwordLoginRequestSchema,
   visitorRegisterRequestSchema,
   healthReportSchema,
   meResponseSchema,
   refreshRequestSchema,
 } from '@wildoralk/shared'
+import { z } from 'zod'
 import { createDocument } from 'zod-openapi'
 
 const json = <T>(schema: T) => ({ 'application/json': { schema } })
 const errorResponse = (description: string) => ({ description, content: json(errorResponseSchema) })
+
+const adminOnly = {
+  '401': errorResponse('Not signed in.'),
+  '403': errorResponse('Not an admin.'),
+}
+const driverIdPath = z.object({ driverId: z.uuid() })
 
 /**
  * The OpenAPI 3.1 description of the WildoraLK API, generated from the same Zod schemas the
@@ -26,7 +40,7 @@ export function createOpenApiDocument() {
     openapi: '3.1.0',
     info: {
       title: 'WildoraLK API',
-      version: '0.4.0',
+      version: '0.5.0',
       description:
         'Core API for the WildoraLK driver app, visitor app and admin console. Feature endpoints live under /api/v1. ' +
         'Send the access token as `Authorization: Bearer <token>`.',
@@ -37,6 +51,7 @@ export function createOpenApiDocument() {
       { name: 'Auth', description: 'Sessions, tokens and the signed-in user (M1)' },
       { name: 'Driver sign-in', description: 'Driver sign-up and SMS code sign-in (US01)' },
       { name: 'Visitor and admin sign-in', description: 'Email and password (M1 task)' },
+      { name: 'Admin: licences', description: 'Licence queue, decisions and jeeps (US02)' },
     ],
     paths: {
       '/health': {
@@ -209,6 +224,82 @@ export function createOpenApiDocument() {
             '409': errorResponse(
               'LICENCE_TAKEN, or CONFLICT if the licence is approved or suspended.',
             ),
+          },
+        },
+      },
+      '/api/v1/admin/licence-requests': {
+        get: {
+          tags: ['Admin: licences'],
+          operationId: 'getLicenceQueue',
+          summary: 'Licence requests by status, one page at a time',
+          description:
+            'Pending requests come oldest first; the other statuses come newest decision first. ' +
+            '`search` matches the name, phone, licence or permit number.',
+          security: [{ bearerAuth: [] }],
+          requestParams: { query: licenceQueueQuerySchema },
+          responses: {
+            '200': { description: 'One page.', content: json(licenceQueuePageSchema) },
+            ...adminOnly,
+          },
+        },
+      },
+      '/api/v1/admin/licence-requests/{driverId}': {
+        get: {
+          tags: ['Admin: licences'],
+          operationId: 'getLicenceDetail',
+          summary: 'Everything needed to decide: details, matching jeep and history',
+          security: [{ bearerAuth: [] }],
+          requestParams: { path: driverIdPath },
+          responses: {
+            '200': { description: 'The request.', content: json(licenceDetailSchema) },
+            '404': errorResponse('NOT_FOUND.'),
+            ...adminOnly,
+          },
+        },
+        patch: {
+          tags: ['Admin: licences'],
+          operationId: 'decideLicence',
+          summary: 'Approve, reject, suspend or reinstate (audited; the driver is texted)',
+          description:
+            'Approving needs all four checks, the expiry date and a registered jeep with the same permit number. ' +
+            'Rejecting and suspending need a reason. `reviewed` repeats the details the admin saw: ' +
+            'if the driver changed them in the meantime the decision is refused.',
+          security: [{ bearerAuth: [] }],
+          requestParams: { path: driverIdPath },
+          requestBody: { content: json(licenceDecisionSchema) },
+          responses: {
+            '200': { description: 'Saved.', content: json(licenceDetailSchema) },
+            '400': errorResponse('VALIDATION_FAILED: missing check or reason, or expired licence.'),
+            '404': errorResponse('NOT_FOUND.'),
+            '409': errorResponse('CONFLICT: already decided, details changed, or no such jeep.'),
+            ...adminOnly,
+          },
+        },
+      },
+      '/api/v1/admin/operators': {
+        get: {
+          tags: ['Admin: licences'],
+          operationId: 'getOperators',
+          summary: 'Operators a jeep can be registered under',
+          security: [{ bearerAuth: [] }],
+          responses: {
+            '200': { description: 'Sorted by name.', content: json(z.array(operatorOptionSchema)) },
+            ...adminOnly,
+          },
+        },
+      },
+      '/api/v1/admin/vehicles': {
+        post: {
+          tags: ['Admin: licences'],
+          operationId: 'registerJeep',
+          summary: 'Register a jeep (operatorId null = independent driver)',
+          security: [{ bearerAuth: [] }],
+          requestBody: { content: json(registerJeepRequestSchema) },
+          responses: {
+            '201': { description: 'Registered.', content: json(jeepSchema) },
+            '400': errorResponse('VALIDATION_FAILED.'),
+            '409': errorResponse('CONFLICT: registration or permit number already registered.'),
+            ...adminOnly,
           },
         },
       },

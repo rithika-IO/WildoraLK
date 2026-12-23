@@ -22,11 +22,8 @@ pool.on('error', (error) => logger.error({ err: error }, 'Unexpected database po
 
 // Composition root: every repository and service is created and wired in services.ts.
 const db = createDb(pool)
-const { accessTokens, authService, driverAuthService, passwordAuthService } = createServices(
-  db,
-  env,
-  logger,
-)
+const { accessTokens, authService, driverAuthService, passwordAuthService, licencesService } =
+  createServices(db, env, logger)
 const secureCookies = env.NODE_ENV === 'production'
 
 const app = createApp({
@@ -37,6 +34,7 @@ const app = createApp({
   auth: { authService, accessTokens, secureCookies },
   driverAuth: { driverAuthService, accessTokens },
   passwordAuth: { passwordAuthService, secureCookies },
+  licences: { licencesService, accessTokens },
   trustProxyHops: env.TRUST_PROXY_HOPS,
 })
 
