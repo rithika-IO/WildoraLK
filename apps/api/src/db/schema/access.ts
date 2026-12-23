@@ -85,9 +85,14 @@ export const driverProfiles = pgTable(
     statusReason: text('status_reason'),
     // 0 to 100, starts at 100. Lowered by conduct entries (M3), restored by successful appeals.
     conductScore: numeric('conduct_score', { precision: 5, scale: 2 }).notNull().default('100'),
+    // When these details joined the admin queue. Differs from created_at after a rejected driver
+    // resubmits: they go to the back of the queue, not to their old place (A-02, oldest first).
+    submittedAt: timestamp('submitted_at', { withTimezone: true }).notNull().defaultNow(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    // The admin queue filters by status and sorts by submission time.
+    index('driver_profiles_status_submitted_idx').on(t.licenceStatus, t.submittedAt),
     index('driver_profiles_operator_id_idx').on(t.operatorId),
     index('driver_profiles_vehicle_id_idx').on(t.vehicleId),
     // Rejected or suspended licences must say why. Written as "pending or approved" because a
@@ -114,11 +119,13 @@ export const vehicles = pgTable(
   'vehicles',
   {
     vehicleId: uuid('vehicle_id').primaryKey().defaultRandom(),
-    operatorId: uuid('operator_id')
-      .notNull()
-      .references(() => operators.operatorId, { onDelete: 'restrict' }),
+    // null = an independent driver's own jeep (the operator is optional at sign-up, D-01).
+    operatorId: uuid('operator_id').references(() => operators.operatorId, {
+      onDelete: 'restrict',
+    }),
     regNo: varchar('reg_no', { length: 20 }).notNull().unique(),
-    permitNo: varchar('permit_no', { length: 40 }).notNull(),
+    // One permit per jeep, so a driver's permit number points to exactly one jeep (US02).
+    permitNo: varchar('permit_no', { length: 40 }).notNull().unique(),
     seats: smallint('seats').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },

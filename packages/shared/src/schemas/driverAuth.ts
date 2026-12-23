@@ -28,18 +28,18 @@ export const sriLankanMobileSchema = z
  * letters, digits, "/" and "-", and store them uppercase without spaces. That way
  * "dl 1234" and "DL1234" cannot be registered as two different licences.
  */
-function documentNumber(label: string) {
+export function documentNumber(label: string, maxLength = 40) {
   return z
     .string()
     .trim()
-    .min(1, `Enter your ${label}.`)
+    .min(1, `Enter the ${label}.`)
     .transform((value) => value.replaceAll(/\s+/g, '').toUpperCase())
     .pipe(
       z
         .string()
-        .min(4, `Your ${label} looks too short.`)
-        .max(40, `Your ${label} looks too long.`)
-        .regex(/^[A-Z0-9/-]+$/, `Use only letters, numbers, "/" and "-" in your ${label}.`),
+        .min(4, `The ${label} looks too short.`)
+        .max(maxLength, `The ${label} looks too long.`)
+        .regex(/^[A-Z0-9/-]+$/, `Use only letters, numbers, "/" and "-" in the ${label}.`),
     )
 }
 

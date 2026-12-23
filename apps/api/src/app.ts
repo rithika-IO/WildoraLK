@@ -15,6 +15,10 @@ import {
 } from './modules/driverAuth/driverAuth.routes.ts'
 import { createHealthRouter } from './modules/health/health.routes.ts'
 import {
+  createLicencesRouter,
+  type LicencesRoutesDeps,
+} from './modules/licences/licences.routes.ts'
+import {
   createPasswordAuthRouter,
   type PasswordAuthRoutesDeps,
 } from './modules/passwordAuth/passwordAuth.routes.ts'
@@ -29,6 +33,7 @@ export interface AppDependencies {
   auth?: AuthRoutesDeps
   driverAuth?: DriverAuthRoutesDeps
   passwordAuth?: PasswordAuthRoutesDeps
+  licences?: LicencesRoutesDeps
   /** Proxies in front of the API (Railway: 1), so req.ip is the user's real address. */
   trustProxyHops?: number
 }
@@ -45,6 +50,7 @@ export function createApp({
   auth,
   driverAuth,
   passwordAuth,
+  licences,
   trustProxyHops = 0,
 }: AppDependencies): Express {
   const app = express()
@@ -72,6 +78,7 @@ export function createApp({
   if (auth) v1.use(createAuthRouter(auth))
   if (driverAuth) v1.use(createDriverAuthRouter(driverAuth))
   if (passwordAuth) v1.use(createPasswordAuthRouter(passwordAuth))
+  if (licences) v1.use('/admin', createLicencesRouter(licences))
   app.use('/api/v1', v1)
 
   // These two must stay last.

@@ -24,7 +24,8 @@ export function buildRealApp() {
       },
     },
   })
-  const { accessTokens, authService, driverAuthService, passwordAuthService, users } = services
+  const { accessTokens, authService, driverAuthService, passwordAuthService, licencesService } =
+    services
 
   const app = createApp({
     db: pool,
@@ -34,6 +35,7 @@ export function buildRealApp() {
     // Every test request comes from one IP, so the per-IP limits are off here (unit-tested).
     driverAuth: { driverAuthService, accessTokens, rateLimits: false },
     passwordAuth: { passwordAuthService, secureCookies: false, rateLimits: false },
+    licences: { licencesService, accessTokens },
   })
 
   /** The 6-digit code in the newest text to this number. */
@@ -43,5 +45,22 @@ export function buildRealApp() {
     return code
   }
 
-  return { app, pool, db, authService, passwordAuthService, users, lastCodeFor }
+  /** An Authorization header value for any seeded or newly created user. */
+  async function bearerFor(userId: string): Promise<string> {
+    const user = await services.users.findById(userId)
+    if (!user) throw new Error('User missing: run npm run db:seed')
+    return `Bearer ${(await authService.issueSession(user)).session.accessToken}`
+  }
+
+  return {
+    app,
+    pool,
+    db,
+    authService,
+    passwordAuthService,
+    users: services.users,
+    outbox,
+    lastCodeFor,
+    bearerFor,
+  }
 }

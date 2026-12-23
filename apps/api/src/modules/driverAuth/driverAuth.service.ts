@@ -7,7 +7,7 @@ import type { AuthService, IssuedSession } from '../auth/auth.service.ts'
 import type { UsersRepository } from '../users/users.repository.ts'
 import type { DriversRepository, NewDriver } from './drivers.repository.ts'
 import type { LoginCodesRepository } from './loginCodes.repository.ts'
-import type { SmsSender } from './sms.ts'
+import type { SmsSender } from '../../lib/sms.ts'
 
 /** The numbers behind the sign-in code rules. Shown to the team in one place on purpose. */
 export const CODE_RULES = {
@@ -37,6 +37,8 @@ const phoneTaken = () =>
     'PHONE_TAKEN',
     'This phone number already has an account. Try logging in instead.',
   )
+const alreadyDecided = () =>
+  conflict('Your licence has already been decided. Contact the WildoraLK team.')
 const codeExpired = (message = 'This code has expired. Ask for a new code.') =>
   new AppError(400, 'CODE_EXPIRED', message)
 
@@ -161,11 +163,11 @@ export function createDriverAuthService(deps: DriverAuthServiceDeps) {
       const profile = await users.findDriverProfile(userId)
       if (!profile) throw notFound('Driver profile not found.')
       if (profile.licenceStatus !== 'pending' && profile.licenceStatus !== 'rejected') {
-        throw conflict('Your licence has already been decided. Contact the WildoraLK team.')
+        throw alreadyDecided()
       }
       if (await drivers.licenceInUse(details.licenceNo, userId)) throw licenceTaken()
       try {
-        await drivers.resubmit(userId, profile, details)
+        if (!(await drivers.resubmit(userId, profile, details))) throw alreadyDecided()
       } catch (error) {
         if (uniqueViolation(error) === 'driver_profiles_licence_no_unique') throw licenceTaken()
         throw error

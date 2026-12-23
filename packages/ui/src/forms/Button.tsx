@@ -1,13 +1,14 @@
 import type { ButtonHTMLAttributes } from 'react'
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary'
+  variant?: 'primary' | 'secondary' | 'danger'
   loading?: boolean
 }
 
 const VARIANTS = {
   primary: 'bg-forest-900 text-cream hover:bg-forest-800',
   secondary: 'border-2 border-forest-900 bg-white text-forest-900 hover:bg-forest-50',
+  danger: 'border-2 border-danger-700 bg-white text-danger-700 hover:bg-danger-50',
 }
 
 /** While `loading`, the button is disabled, so a double click cannot submit a form twice. */

@@ -1,5 +1,5 @@
 import type { AuthUser, DriverSummary } from '@wildoralk/shared'
-import { and, eq, ne } from 'drizzle-orm'
+import { and, eq, inArray, ne } from 'drizzle-orm'
 import type { Database } from '../../db/client.ts'
 import { auditLogs, driverProfiles, users } from '../../db/schema/index.ts'
 
@@ -75,14 +75,16 @@ export function createDriversRepository(db: Database) {
     /**
      * New licence details go back into the admin queue as "pending". The old decision is
      * cleared from the profile but kept in the audit log, which is never edited.
+     * Returns false if an admin approved or suspended the driver a moment earlier: the status
+     * is checked inside the UPDATE, so a resubmission can never undo a suspension.
      */
     async resubmit(
       userId: string,
       previous: DriverSummary,
       details: { licenceNo: string; jeepPermitNo: string },
-    ): Promise<void> {
-      await db.transaction(async (tx) => {
-        await tx
+    ): Promise<boolean> {
+      return db.transaction(async (tx) => {
+        const updated = await tx
           .update(driverProfiles)
           .set({
             licenceNo: details.licenceNo,
@@ -91,8 +93,17 @@ export function createDriversRepository(db: Database) {
             statusReason: null,
             verifiedBy: null,
             verifiedAt: null,
+            // After a rejection they join the back of the queue; a fix while waiting keeps the place.
+            ...(previous.licenceStatus === 'rejected' && { submittedAt: new Date() }),
           })
-          .where(eq(driverProfiles.userId, userId))
+          .where(
+            and(
+              eq(driverProfiles.userId, userId),
+              inArray(driverProfiles.licenceStatus, ['pending', 'rejected']),
+            ),
+          )
+          .returning({ driverId: driverProfiles.driverId })
+        if (updated.length === 0) return false
         await tx.insert(auditLogs).values({
           actorId: userId,
           action: 'licence.resubmitted',
@@ -105,6 +116,7 @@ export function createDriversRepository(db: Database) {
           },
           newValue: { ...details, licenceStatus: 'pending' },
         })
+        return true
       })
     },
   }
