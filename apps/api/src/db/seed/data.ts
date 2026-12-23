@@ -30,9 +30,14 @@ export const SEED_IDS = {
     jeep2: '00000000-0000-4000-8000-000000000302',
     jeep3: '00000000-0000-4000-8000-000000000303',
   },
+  zones: {
+    south: '00000000-0000-4000-8000-000000000401',
+    coast: '00000000-0000-4000-8000-000000000402',
+    central: '00000000-0000-4000-8000-000000000403',
+  },
 } as const
 
-const { users: U, operators: O, vehicles: V } = SEED_IDS
+const { users: U, operators: O, vehicles: V, zones: Z } = SEED_IDS
 
 export const seedUsers = [
   {
@@ -129,6 +134,12 @@ export const seedSpeciesRules = [
   { species: 'Mugger crocodile', defaultCap: 10, viewMinutes: 5, sensitive: false },
 ] as const
 
+export const seedSpeedZones = [
+  { zoneId: Z.south, name: 'Block 1 south', speedLimit: 25 },
+  { zoneId: Z.coast, name: 'Block 1 coast', speedLimit: 25 },
+  { zoneId: Z.central, name: 'Block 1 central', speedLimit: 20 },
+] as const
+
 /**
  * APPROXIMATE demo geometry inside Yala Block 1, NOT surveyed road data. Replace with real
  * OpenStreetMap road data when the sightings and GPS modules need accurate segments.
@@ -137,8 +148,7 @@ export const seedSpeciesRules = [
 export const seedRoadSegments = [
   {
     name: 'Palatupana entrance road (demo)',
-    zone: 'Block 1 south',
-    speedLimit: 25,
+    zoneId: Z.south,
     coords: [
       [81.403, 6.276],
       [81.41, 6.284],
@@ -147,8 +157,7 @@ export const seedRoadSegments = [
   },
   {
     name: 'Coastal track (demo)',
-    zone: 'Block 1 coast',
-    speedLimit: 25,
+    zoneId: Z.coast,
     coords: [
       [81.418, 6.291],
       [81.432, 6.296],
@@ -157,8 +166,7 @@ export const seedRoadSegments = [
   },
   {
     name: 'Inland waterhole loop (demo)',
-    zone: 'Block 1 central',
-    speedLimit: 20,
+    zoneId: Z.central,
     coords: [
       [81.418, 6.291],
       [81.421, 6.305],

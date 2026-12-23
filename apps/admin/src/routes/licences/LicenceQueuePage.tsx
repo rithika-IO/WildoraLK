@@ -8,7 +8,8 @@ import { Banner, Button } from '@wildoralk/ui'
 import type { FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useLicenceQueue } from '../../hooks/useLicences.ts'
-import { formatDateTime, STATUS_LABELS } from './labels.ts'
+import { formatDateTime } from '../../lib/dates.ts'
+import { STATUS_LABELS } from './labels.ts'
 
 /**
  * A-02. The tab, search and page live in the URL, not in component state, so Back, reload and

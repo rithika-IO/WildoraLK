@@ -13,6 +13,8 @@ import { createLicencesRepository } from './modules/licences/licences.repository
 import { createLicencesService } from './modules/licences/licences.service.ts'
 import { createAccountsRepository } from './modules/passwordAuth/accounts.repository.ts'
 import { createPasswordAuthService } from './modules/passwordAuth/passwordAuth.service.ts'
+import { createRulesRepository } from './modules/rules/rules.repository.ts'
+import { createRulesService } from './modules/rules/rules.service.ts'
 import { createSessionsRepository } from './modules/sessions/sessions.repository.ts'
 import { createSessionsService } from './modules/sessions/sessions.service.ts'
 import { createUsersRepository } from './modules/users/users.repository.ts'
@@ -57,6 +59,7 @@ export function createServices(
     sms,
     logger,
   })
+  const rulesService = createRulesService({ rules: createRulesRepository(db), logger })
   const sessionsService = createSessionsService({ sessions: createSessionsRepository(db), logger })
   return {
     accessTokens,
@@ -66,6 +69,7 @@ export function createServices(
     passwordAuthService,
     licencesService,
     sessionsService,
+    rulesService,
   }
 }
 
