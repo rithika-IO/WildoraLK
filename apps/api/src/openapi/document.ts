@@ -24,6 +24,8 @@ import {
   licenceQueueQuerySchema,
   licenceResubmitRequestSchema,
   operatorOptionSchema,
+  parkPackSchema,
+  parkPackVersionSchema,
   parkRulesSchema,
   registerJeepRequestSchema,
   sessionsQuerySchema,
@@ -106,7 +108,7 @@ export function createOpenApiDocument() {
     openapi: '3.1.0',
     info: {
       title: 'WildoraLK API',
-      version: '0.8.0',
+      version: '0.9.0',
       description:
         'Core API for the WildoraLK driver app, visitor app and admin console. Feature endpoints live under /api/v1. ' +
         'Send the access token as `Authorization: Bearer <token>`.',
@@ -118,6 +120,7 @@ export function createOpenApiDocument() {
       { name: 'Driver sign-in', description: 'Driver sign-up and SMS code sign-in (US01)' },
       { name: 'Visitor and admin sign-in', description: 'Email and password (M1 task)' },
       { name: 'Park sessions', description: 'Places left and jeep bookings (US03)' },
+      { name: 'Park pack', description: 'Roads, limits and rules for dead spots (US08)' },
       { name: 'Admin: licences', description: 'Licence queue, decisions and jeeps (US02)' },
       { name: 'Admin: records', description: 'Drivers, jeeps and operators (US02)' },
       { name: 'Admin: rules', description: 'Caps, turn length, speed limits, capacity (US18)' },
@@ -349,6 +352,34 @@ export function createOpenApiDocument() {
             '204': { description: 'Cancelled (also if it already was).' },
             '404': errorResponse('NOT_FOUND, also for bookings of other drivers.'),
             '409': errorResponse('SESSION_CLOSED: the session has started.'),
+            ...approvedDriverOnly,
+          },
+        },
+      },
+      '/api/v1/park-pack/version': {
+        get: {
+          tags: ['Park pack'],
+          operationId: 'getParkPackVersion',
+          summary: 'The current version, to see whether a saved pack is out of date',
+          security: [{ bearerAuth: [] }],
+          responses: {
+            '200': { description: 'The version.', content: json(parkPackVersionSchema) },
+            ...approvedDriverOnly,
+          },
+        },
+      },
+      '/api/v1/park-pack': {
+        get: {
+          tags: ['Park pack'],
+          operationId: 'getParkPack',
+          summary: 'Download the park pack (compressed)',
+          description:
+            'Roads and the signal map are GeoJSON: longitude first, then latitude. ' +
+            'The signal map is empty until US23.',
+          security: [{ bearerAuth: [] }],
+          responses: {
+            '200': { description: 'The pack.', content: json(parkPackSchema) },
+            '409': errorResponse('CONFLICT: no session booked for today or later.'),
             ...approvedDriverOnly,
           },
         },

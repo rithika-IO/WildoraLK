@@ -1,7 +1,8 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { AppState } from 'react-native'
 import { AuthProvider, useAuth } from '@wildoralk/ui/auth'
 import { session } from '../src/lib/api.ts'
 import { colors } from '../src/theme.ts'
@@ -16,6 +17,15 @@ const DRIVER_ONLY = ['driver'] as const
 export default function RootLayout() {
   // useState keeps the same QueryClient across re-renders.
   const [queryClient] = useState(() => new QueryClient())
+
+  // Phones keep apps open in the background for days. This tells TanStack Query when the driver
+  // comes back, so places left and the park pack version are checked again.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (status) =>
+      focusManager.setFocused(status === 'active'),
+    )
+    return () => subscription.remove()
+  }, [])
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -76,6 +86,11 @@ function Screens() {
           name="home"
           options={{ title: 'WildoraLK Driver', headerBackVisible: false }}
         />
+      </Stack.Protected>
+
+      {/* Also when the app was opened in a dead spot: the saved pack is there for exactly that. */}
+      <Stack.Protected guard={approved || state.status === 'offline'} redirectTo={landing}>
+        <Stack.Screen name="park-pack" options={{ title: 'Park pack' }} />
       </Stack.Protected>
     </Stack>
   )

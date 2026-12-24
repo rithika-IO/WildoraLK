@@ -1,7 +1,8 @@
-import { Redirect } from 'expo-router'
+import { Redirect, useRouter } from 'expo-router'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { useAuth } from '@wildoralk/ui/auth'
 import { Button } from '../src/components/Button.tsx'
+import { useSavedPack } from '../src/hooks/useParkPack.ts'
 import { colors } from '../src/theme.ts'
 
 /** "/" decides where the driver should be. It shows nothing itself except while loading. */
@@ -15,18 +16,7 @@ export default function Index() {
       </View>
     )
   }
-  if (state.status === 'offline') {
-    return (
-      <View style={styles.centre}>
-        <Text style={styles.heading}>No signal</Text>
-        <Text style={styles.text}>
-          WildoraLK could not reach the server to check your account. Move to an area with signal
-          and try again.
-        </Text>
-        <Button label="Try again" onPress={() => void reload()} />
-      </View>
-    )
-  }
+  if (state.status === 'offline') return <NoSignal onRetry={() => void reload()} />
   if (state.status === 'signedOut') return <Redirect href="/sign-in" />
   if (state.status === 'wrongRole') {
     return (
@@ -41,6 +31,29 @@ export default function Index() {
     )
   }
   return <Redirect href={state.me.driver?.licenceStatus === 'approved' ? '/home' : '/pending'} />
+}
+
+/** The app was opened in a dead spot. The saved park pack still works. */
+function NoSignal({ onRetry }: { onRetry: () => void }) {
+  const router = useRouter()
+  const { data: saved } = useSavedPack()
+  return (
+    <View style={styles.centre}>
+      <Text style={styles.heading}>No signal</Text>
+      <Text style={styles.text}>
+        WildoraLK could not reach the server to check your account. Move to an area with signal and
+        try again.
+      </Text>
+      <Button label="Try again" onPress={onRetry} />
+      {saved ? (
+        <Button
+          label="Open saved park pack"
+          variant="secondary"
+          onPress={() => router.push('/park-pack')}
+        />
+      ) : null}
+    </View>
+  )
 }
 
 const styles = StyleSheet.create({

@@ -22,6 +22,10 @@ import {
   createPasswordAuthRouter,
   type PasswordAuthRoutesDeps,
 } from './modules/passwordAuth/passwordAuth.routes.ts'
+import {
+  createParkPackRouter,
+  type ParkPackRoutesDeps,
+} from './modules/parkPack/parkPack.routes.ts'
 import { createRecordsRouter, type RecordsRoutesDeps } from './modules/records/records.routes.ts'
 import { createRulesRouter, type RulesRoutesDeps } from './modules/rules/rules.routes.ts'
 import {
@@ -43,6 +47,7 @@ export interface AppDependencies {
   sessions?: SessionsRoutesDeps
   rules?: RulesRoutesDeps
   records?: RecordsRoutesDeps
+  parkPack?: ParkPackRoutesDeps
   /** Proxies in front of the API (Railway: 1), so req.ip is the user's real address. */
   trustProxyHops?: number
 }
@@ -63,6 +68,7 @@ export function createApp({
   sessions,
   rules,
   records,
+  parkPack,
   trustProxyHops = 0,
 }: AppDependencies): Express {
   const app = express()
@@ -90,6 +96,7 @@ export function createApp({
   if (auth) v1.use(createAuthRouter(auth))
   if (driverAuth) v1.use(createDriverAuthRouter(driverAuth))
   if (passwordAuth) v1.use(createPasswordAuthRouter(passwordAuth))
+  if (parkPack) v1.use('/park-pack', createParkPackRouter(parkPack))
   if (rules) v1.use('/admin/rules', createRulesRouter(rules))
   if (sessions) v1.use(createSessionsRouter(sessions))
   if (records) v1.use('/admin', createRecordsRouter(records))

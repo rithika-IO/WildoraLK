@@ -39,6 +39,11 @@ export function buildRealApp() {
     sessions: { sessionsService: services.sessionsService, accessTokens },
     rules: { rulesService: services.rulesService, accessTokens },
     records: { recordsService: services.recordsService, accessTokens },
+    parkPack: {
+      parkPackService: services.parkPackService,
+      accessTokens,
+      findLicenceStatus: services.sessionsService.findLicenceStatus,
+    },
   })
 
   /** The 6-digit code in the newest text to this number. */

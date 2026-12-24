@@ -13,6 +13,8 @@ import { createLicencesRepository } from './modules/licences/licences.repository
 import { createLicencesService } from './modules/licences/licences.service.ts'
 import { createAccountsRepository } from './modules/passwordAuth/accounts.repository.ts'
 import { createPasswordAuthService } from './modules/passwordAuth/passwordAuth.service.ts'
+import { createParkPackRepository } from './modules/parkPack/parkPack.repository.ts'
+import { createParkPackService } from './modules/parkPack/parkPack.service.ts'
 import { createRecordsRepository } from './modules/records/records.repository.ts'
 import { createRecordsService } from './modules/records/records.service.ts'
 import { createRulesRepository } from './modules/rules/rules.repository.ts'
@@ -61,6 +63,7 @@ export function createServices(
     sms,
     logger,
   })
+  const parkPackService = createParkPackService({ packs: createParkPackRepository(db) })
   const recordsService = createRecordsService({ records: createRecordsRepository(db), logger })
   const rulesService = createRulesService({ rules: createRulesRepository(db), logger })
   const sessionsService = createSessionsService({ sessions: createSessionsRepository(db), logger })
@@ -74,6 +77,7 @@ export function createServices(
     sessionsService,
     rulesService,
     recordsService,
+    parkPackService,
   }
 }
 
