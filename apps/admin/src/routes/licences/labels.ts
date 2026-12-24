@@ -12,6 +12,7 @@ const ACTION_LABELS: Record<string, string> = {
   'licence.rejected': 'Rejected',
   'licence.suspended': 'Suspended',
   'licence.reinstated': 'Reinstated',
+  'driver.updated': 'Driver record edited',
   'licence.resubmitted': 'Details sent again by the driver',
 }
 

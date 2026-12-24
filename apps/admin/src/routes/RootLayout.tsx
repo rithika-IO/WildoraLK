@@ -1,5 +1,13 @@
 import { useAuth } from '@wildoralk/ui/auth'
-import { Link, Outlet } from 'react-router'
+import { Link, NavLink, Outlet } from 'react-router'
+
+const SECTIONS = [
+  { to: '/licences', label: 'Licences' },
+  { to: '/drivers', label: 'Drivers' },
+  { to: '/jeeps', label: 'Jeeps' },
+  { to: '/operators', label: 'Operators' },
+  { to: '/rules', label: 'Rules' },
+]
 
 /** Shared frame for every page: header with the signed-in admin, then the current page. */
 export function RootLayout() {
@@ -21,6 +29,26 @@ export function RootLayout() {
             </div>
           ) : null}
         </div>
+        {state.status === 'signedIn' ? (
+          <nav
+            aria-label="Main"
+            className="mx-auto flex max-w-5xl gap-6 overflow-x-auto px-4 pb-3 text-sm"
+          >
+            {SECTIONS.map(({ to, label }) => (
+              <NavLink
+                key={to}
+                to={to}
+                className={({ isActive }) =>
+                  isActive
+                    ? 'font-semibold underline underline-offset-8'
+                    : 'text-forest-200 hover:text-cream'
+                }
+              >
+                {label}
+              </NavLink>
+            ))}
+          </nav>
+        ) : null}
       </header>
       <main className="mx-auto max-w-5xl px-4 py-8">
         <Outlet />

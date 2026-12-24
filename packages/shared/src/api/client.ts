@@ -27,6 +27,23 @@ import {
   type OperatorOption,
   type RegisterJeepRequest,
 } from '../schemas/licenceAdmin.ts'
+import {
+  driverRecordSchema,
+  driverRecordsPageSchema,
+  operatorRecordSchema,
+  operatorRecordsPageSchema,
+  vehicleRecordSchema,
+  vehicleRecordsPageSchema,
+  type CreateOperatorRequest,
+  type DriverRecord,
+  type OperatorRecord,
+  type RecordsPage,
+  type RecordsQuery,
+  type UpdateDriverRequest,
+  type UpdateOperatorRequest,
+  type UpdateVehicleRequest,
+  type VehicleRecord,
+} from '../schemas/records.ts'
 import { parkRulesSchema, type ParkRules, type UpdateRulesRequest } from '../schemas/rules.ts'
 import {
   bookingSchema,
@@ -135,6 +152,33 @@ export function createApiClient(
     const response = await send(path, options_)
     const body: unknown = await response.json().catch(() => null)
     return schema.parse(body)
+  }
+
+  /** The three admin record types work the same way: search, open, save. */
+  function records<Item, Edit>(
+    path: string,
+    item: z.ZodType<Item>,
+    page: z.ZodType<RecordsPage<Item>>,
+  ) {
+    const base = `/api/v1/admin/${path}`
+    return {
+      list(query: Partial<RecordsQuery> = {}): Promise<RecordsPage<Item>> {
+        const params = new URLSearchParams()
+        for (const [key, value] of Object.entries(query)) params.set(key, String(value))
+        return request(`${base}?${params}`, page, { auth: true })
+      },
+      get(id: string): Promise<Item> {
+        return request(`${base}/${encodeURIComponent(id)}`, item, { auth: true })
+      },
+      /** 409 CONFLICT if somebody else saved since `version` was loaded. */
+      update(id: string, body: Edit): Promise<Item> {
+        return request(`${base}/${encodeURIComponent(id)}`, item, {
+          method: 'PUT',
+          json: body,
+          auth: true,
+        })
+      },
+    }
   }
 
   return {
@@ -293,8 +337,37 @@ export function createApiClient(
       })
     },
 
-    getOperators(): Promise<OperatorOption[]> {
-      return request('/api/v1/admin/operators', z.array(operatorOptionSchema), { auth: true })
+    // ---- Admin: driver, jeep and operator records (US02) ----
+
+    driverRecords: records<DriverRecord, UpdateDriverRequest>(
+      'drivers',
+      driverRecordSchema,
+      driverRecordsPageSchema,
+    ),
+    vehicleRecords: records<VehicleRecord, UpdateVehicleRequest>(
+      'vehicles',
+      vehicleRecordSchema,
+      vehicleRecordsPageSchema,
+    ),
+    operatorRecords: records<OperatorRecord, UpdateOperatorRequest>(
+      'operators',
+      operatorRecordSchema,
+      operatorRecordsPageSchema,
+    ),
+
+    createOperator(body: CreateOperatorRequest): Promise<OperatorRecord> {
+      return request('/api/v1/admin/operators', operatorRecordSchema, {
+        method: 'POST',
+        json: body,
+        auth: true,
+      })
+    },
+
+    /** For dropdowns: operators a jeep can join (not the suspended ones). */
+    getOperatorOptions(): Promise<OperatorOption[]> {
+      return request('/api/v1/admin/operator-options', z.array(operatorOptionSchema), {
+        auth: true,
+      })
     },
 
     registerJeep(body: RegisterJeepRequest): Promise<Jeep> {

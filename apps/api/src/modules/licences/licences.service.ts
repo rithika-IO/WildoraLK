@@ -12,7 +12,7 @@ import type { Logger } from 'pino'
 import { uniqueViolation } from '../../db/errors.ts'
 import { AppError, conflict, notFound } from '../../lib/errors.ts'
 import type { SmsSender } from '../../lib/sms.ts'
-import type { LicencesRepository, NewJeep } from './licences.repository.ts'
+import { JeepChangedError, type LicencesRepository, type NewJeep } from './licences.repository.ts'
 
 export interface LicencesServiceDeps {
   licences: LicencesRepository
@@ -107,22 +107,28 @@ export function createLicencesService(deps: LicencesServiceDeps) {
         if (!jeep) {
           throw conflict('No registered jeep has this permit number. Register the jeep first.')
         }
+        if (jeep.retired) throw conflict('The jeep with this permit number is retired.')
         link = { vehicleId: jeep.vehicleId, operatorId: jeep.operator?.operatorId ?? null }
       }
 
-      const saved = await licences.saveDecision({
-        driverId,
-        adminId,
-        at: now(),
-        expected: { status: from, ...decision.reviewed },
-        next: {
-          status: to,
-          reason: 'reason' in decision ? decision.reason : null,
-          ...('licenceExpiry' in decision && { licenceExpiry: decision.licenceExpiry }),
-          ...(link && { link }),
-        },
-        auditAction,
-      })
+      const saved = await licences
+        .saveDecision({
+          driverId,
+          adminId,
+          at: now(),
+          expected: { status: from, ...decision.reviewed },
+          next: {
+            status: to,
+            reason: 'reason' in decision ? decision.reason : null,
+            ...('licenceExpiry' in decision && { licenceExpiry: decision.licenceExpiry }),
+            ...(link && { link }),
+          },
+          auditAction,
+        })
+        .catch((error: unknown) => {
+          if (error instanceof JeepChangedError) return null
+          throw error
+        })
       if (!saved) {
         throw conflict('This request changed while you were reviewing it. Reload and check again.')
       }

@@ -31,7 +31,7 @@ export function createLicencesRouter({ licencesService, accessTokens }: Licences
     const decision = validate(licenceDecisionSchema, req.body)
     res.json(await licencesService.decide(currentUser(req).userId, driverId, decision))
   })
-  router.get('/operators', async (_req, res) => {
+  router.get('/operator-options', async (_req, res) => {
     res.json(await licencesService.listOperators())
   })
   router.post('/vehicles', async (req, res) => {

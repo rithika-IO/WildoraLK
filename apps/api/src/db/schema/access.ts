@@ -3,6 +3,7 @@ import {
   check,
   date,
   index,
+  integer,
   numeric,
   pgTable,
   smallint,
@@ -54,6 +55,7 @@ export const operators = pgTable(
     name: varchar('name', { length: 120 }).notNull(),
     permitNo: varchar('permit_no', { length: 40 }).notNull().unique(),
     status: operatorStatus('status').notNull().default('pending'),
+    version: integer('version').notNull().default(1), // +1 per edit, see records.ts in shared
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   // PostgreSQL does not index foreign keys automatically; joins and deletes need these.
@@ -85,6 +87,7 @@ export const driverProfiles = pgTable(
     statusReason: text('status_reason'),
     // 0 to 100, starts at 100. Lowered by conduct entries (M3), restored by successful appeals.
     conductScore: numeric('conduct_score', { precision: 5, scale: 2 }).notNull().default('100'),
+    version: integer('version').notNull().default(1), // +1 per admin edit of the record
     // When these details joined the admin queue. Differs from created_at after a rejected driver
     // resubmits: they go to the back of the queue, not to their old place (A-02, oldest first).
     submittedAt: timestamp('submitted_at', { withTimezone: true }).notNull().defaultNow(),
@@ -127,6 +130,9 @@ export const vehicles = pgTable(
     // One permit per jeep, so a driver's permit number points to exactly one jeep (US02).
     permitNo: varchar('permit_no', { length: 40 }).notNull().unique(),
     seats: smallint('seats').notNull(),
+    // Set when a jeep is sold or scrapped. It is never deleted: old bookings point to it.
+    retiredAt: timestamp('retired_at', { withTimezone: true }),
+    version: integer('version').notNull().default(1),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

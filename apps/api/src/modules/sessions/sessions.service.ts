@@ -33,6 +33,7 @@ export function checkBooking(facts: BookingFacts, now: Date) {
     throw new AppError(403, 'LICENCE_NOT_APPROVED', 'Your licence is not approved.')
   }
   if (!driver.vehicleId) throw conflict('No jeep is linked to your account. Contact the team.')
+  if (facts.jeepRetired) throw conflict('Your jeep is no longer in use. Contact the team.')
   if (session.status !== 'open') throw sessionClosed(`This session is ${session.status}.`)
   if (sessionStartsAt(session.date, session.slot) <= now) {
     throw sessionClosed('This session has already started.')
