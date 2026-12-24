@@ -1,15 +1,25 @@
 import {
-  formatSriLankanMobile,
   LICENCE_STATUSES,
   licenceQueueQuerySchema,
   messageFor,
+  type LicenceQueueItem,
 } from '@wildoralk/shared'
-import { Banner, Button } from '@wildoralk/ui'
-import type { FormEvent } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Banner } from '@wildoralk/ui'
+import { useSearchParams } from 'react-router'
+import { DataTable, type Column } from '../../components/DataTable.tsx'
+import { NameAndPhone } from '../../components/NameAndPhone.tsx'
+import { Pagination } from '../../components/Pagination.tsx'
+import { SearchBox } from '../../components/SearchBox.tsx'
 import { useLicenceQueue } from '../../hooks/useLicences.ts'
 import { formatDateTime } from '../../lib/dates.ts'
 import { STATUS_LABELS } from './labels.ts'
+
+const columns: Column<LicenceQueueItem>[] = [
+  { heading: 'Driver', cell: (item) => <NameAndPhone {...item} /> },
+  { heading: 'DWC licence', cell: (item) => item.licenceNo },
+  { heading: 'Jeep permit', cell: (item) => item.jeepPermitNo ?? 'Not given' },
+  { heading: 'Submitted', cell: (item) => formatDateTime(item.submittedAt) },
+]
 
 /**
  * A-02. The tab, search and page live in the URL, not in component state, so Back, reload and
@@ -30,14 +40,6 @@ export function LicenceQueuePage() {
       ...(merged.page > 1 && { page: String(merged.page) }),
     })
   }
-
-  function submitSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const value = new FormData(event.currentTarget).get('search')
-    go({ search: typeof value === 'string' ? value.trim() : '' })
-  }
-
-  const pages = data ? Math.max(1, Math.ceil(data.total / data.limit)) : 1
 
   return (
     <div className="space-y-6">
@@ -66,23 +68,11 @@ export function LicenceQueuePage() {
         })}
       </nav>
 
-      <form onSubmit={submitSearch} role="search" className="flex gap-2">
-        <input
-          key={query.search} // a new key resets the box when the URL changes (Back button)
-          name="search"
-          type="search"
-          defaultValue={query.search}
-          aria-label="Search by name, phone, licence or permit"
-          placeholder="Name, phone, licence or permit"
-          maxLength={100}
-          className="w-full rounded-xl border border-ink-muted/50 bg-white px-4 py-3 outline-none focus:ring-2 focus:ring-forest-600"
-        />
-        <div className="w-28 shrink-0">
-          <Button type="submit" variant="secondary">
-            Search
-          </Button>
-        </div>
-      </form>
+      <SearchBox
+        value={query.search}
+        hint="Name, phone, licence or permit"
+        onSearch={(search) => go({ search })}
+      />
 
       {error ? <Banner tone="error" message={messageFor(error)} /> : null}
       {isPending ? <p className="text-ink-muted">Loading requests...</p> : null}
@@ -96,72 +86,25 @@ export function LicenceQueuePage() {
       ) : null}
 
       {data && data.items.length > 0 ? (
-        <div
-          className={`relative overflow-x-auto rounded-2xl bg-white shadow-card ${isPlaceholderData ? 'opacity-60' : ''}`}
-        >
-          <table className="w-full text-left whitespace-nowrap">
-            <thead className="border-b border-sand-200 text-sm text-ink-muted">
-              <tr>
-                {['Driver', 'DWC licence', 'Jeep permit', 'Submitted'].map((heading) => (
-                  <th key={heading} scope="col" className="px-4 py-3 font-medium">
-                    {heading}
-                  </th>
-                ))}
-                <th scope="col" className="px-4 py-3">
-                  <span className="sr-only">Action</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-sand-100">
-              {data.items.map((item) => (
-                <tr key={item.driverId}>
-                  <td className="px-4 py-3">
-                    <span className="block font-medium">{item.fullName}</span>
-                    <span className="text-sm text-ink-muted">
-                      {item.phone ? formatSriLankanMobile(item.phone) : 'No phone'}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">{item.licenceNo}</td>
-                  <td className="px-4 py-3">{item.jeepPermitNo ?? 'Not given'}</td>
-                  <td className="px-4 py-3 text-sm">{formatDateTime(item.submittedAt)}</td>
-                  <td className="px-4 py-3 text-right">
-                    <Link
-                      to={`/licences/${item.driverId}`}
-                      aria-label={`Review ${item.fullName}`}
-                      className="font-semibold text-forest-700 underline"
-                    >
-                      Review
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          items={data.items}
+          columns={columns}
+          action={(item) => ({
+            to: `/licences/${item.driverId}`,
+            label: 'Review',
+            name: item.fullName,
+          })}
+          stale={isPlaceholderData}
+        />
       ) : null}
 
-      {data && (pages > 1 || query.page > 1) ? (
-        <nav aria-label="Pages" className="flex items-center justify-between gap-4">
-          <Button
-            variant="secondary"
-            className="sm:w-auto"
-            disabled={query.page <= 1}
-            onClick={() => go({ page: Math.min(query.page - 1, pages) })}
-          >
-            Previous
-          </Button>
-          <span className="shrink-0 text-sm text-ink-muted">
-            Page {query.page} of {pages}
-          </span>
-          <Button
-            variant="secondary"
-            className="sm:w-auto"
-            disabled={query.page >= pages}
-            onClick={() => go({ page: query.page + 1 })}
-          >
-            Next
-          </Button>
-        </nav>
+      {data ? (
+        <Pagination
+          page={query.page}
+          limit={data.limit}
+          total={data.total}
+          onPage={(page) => go({ page })}
+        />
       ) : null}
     </div>
   )

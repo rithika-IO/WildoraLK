@@ -38,6 +38,9 @@ function Detail({ licence }: { licence: LicenceDetail }) {
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="font-display text-3xl font-semibold text-forest-900">{licence.fullName}</h1>
         <StatusChip status={licence.licenceStatus} />
+        <Link to={`/drivers/${licence.driverId}`} className="text-forest-700 underline">
+          Edit driver record
+        </Link>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
@@ -66,6 +69,7 @@ function Detail({ licence }: { licence: LicenceDetail }) {
             {jeep ? (
               <dl className="space-y-3">
                 <Row label="Registration" value={jeep.regNo} />
+                {jeep.retired ? <Row label="Status" value="Retired" /> : null}
                 <Row label="Seats" value={String(jeep.seats)} />
                 <Row
                   label="Operator"

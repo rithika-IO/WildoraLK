@@ -1,4 +1,15 @@
 import {
+  createOperatorRequestSchema,
+  driverRecordSchema,
+  driverRecordsPageSchema,
+  operatorRecordSchema,
+  operatorRecordsPageSchema,
+  recordsQuerySchema,
+  updateDriverRequestSchema,
+  updateOperatorRequestSchema,
+  updateVehicleRequestSchema,
+  vehicleRecordSchema,
+  vehicleRecordsPageSchema,
   authSessionSchema,
   bookingSchema,
   codeSentResponseSchema,
@@ -38,6 +49,52 @@ const approvedDriverOnly = {
   '401': errorResponse('Not signed in.'),
   '403': errorResponse('FORBIDDEN (not a driver) or LICENCE_NOT_APPROVED.'),
 }
+const recordIdPath = z.object({ id: z.uuid() })
+
+/** GET one page. */
+function listRecords(operationId: string, summary: string, page: z.ZodType) {
+  return {
+    tags: ['Admin: records'],
+    operationId,
+    summary,
+    security: [{ bearerAuth: [] }],
+    requestParams: { query: recordsQuerySchema },
+    responses: { '200': { description: 'One page.', content: json(page) }, ...adminOnly },
+  }
+}
+
+/** GET one record and PUT one record. */
+function oneRecord(name: string, rules: string, record: z.ZodType, edit: z.ZodType) {
+  const shared = {
+    tags: ['Admin: records'],
+    security: [{ bearerAuth: [] }],
+    requestParams: { path: recordIdPath },
+  }
+  const ok = { description: 'The record.', content: json(record) }
+  return {
+    get: {
+      ...shared,
+      operationId: `get${name}Record`,
+      summary: `One ${name.toLowerCase()} record`,
+      responses: { '200': ok, '404': errorResponse('NOT_FOUND.'), ...adminOnly },
+    },
+    put: {
+      ...shared,
+      operationId: `update${name}Record`,
+      summary: `Edit a ${name.toLowerCase()} record (audited)`,
+      description: `${rules} Send the \`version\` you loaded.`,
+      requestBody: { content: json(edit) },
+      responses: {
+        '200': ok,
+        '400': errorResponse('VALIDATION_FAILED, with each wrong field.'),
+        '404': errorResponse('NOT_FOUND.'),
+        '409': errorResponse('CONFLICT: saved by somebody else, a duplicate, or still in use.'),
+        ...adminOnly,
+      },
+    },
+  }
+}
+
 const driverIdPath = z.object({ driverId: z.uuid() })
 
 /**
@@ -49,7 +106,7 @@ export function createOpenApiDocument() {
     openapi: '3.1.0',
     info: {
       title: 'WildoraLK API',
-      version: '0.7.0',
+      version: '0.8.0',
       description:
         'Core API for the WildoraLK driver app, visitor app and admin console. Feature endpoints live under /api/v1. ' +
         'Send the access token as `Authorization: Bearer <token>`.',
@@ -62,6 +119,7 @@ export function createOpenApiDocument() {
       { name: 'Visitor and admin sign-in', description: 'Email and password (M1 task)' },
       { name: 'Park sessions', description: 'Places left and jeep bookings (US03)' },
       { name: 'Admin: licences', description: 'Licence queue, decisions and jeeps (US02)' },
+      { name: 'Admin: records', description: 'Drivers, jeeps and operators (US02)' },
       { name: 'Admin: rules', description: 'Caps, turn length, speed limits, capacity (US18)' },
     ],
     paths: {
@@ -344,6 +402,43 @@ export function createOpenApiDocument() {
           },
         },
       },
+      '/api/v1/admin/drivers': {
+        get: listRecords('listDrivers', 'All drivers, by name', driverRecordsPageSchema),
+      },
+      '/api/v1/admin/drivers/{id}': oneRecord(
+        'Driver',
+        'A new jeep also moves the upcoming bookings. A new phone number signs the driver out.',
+        driverRecordSchema,
+        updateDriverRequestSchema,
+      ),
+      '/api/v1/admin/vehicles/{id}': oneRecord(
+        'Jeep',
+        'A jeep that an approved driver uses cannot be retired.',
+        vehicleRecordSchema,
+        updateVehicleRequestSchema,
+      ),
+      '/api/v1/admin/operators': {
+        get: listRecords('listOperators', 'All operators, by name', operatorRecordsPageSchema),
+        post: {
+          tags: ['Admin: records'],
+          operationId: 'createOperator',
+          summary: 'Add an operator (audited)',
+          security: [{ bearerAuth: [] }],
+          requestBody: { content: json(createOperatorRequestSchema) },
+          responses: {
+            '201': { description: 'Created.', content: json(operatorRecordSchema) },
+            '400': errorResponse('VALIDATION_FAILED, for example no account with that phone.'),
+            '409': errorResponse('CONFLICT: the permit number is already used.'),
+            ...adminOnly,
+          },
+        },
+      },
+      '/api/v1/admin/operators/{id}': oneRecord(
+        'Operator',
+        'Suspending an operator does not suspend its drivers.',
+        operatorRecordSchema,
+        updateOperatorRequestSchema,
+      ),
       '/api/v1/admin/rules': {
         get: {
           tags: ['Admin: rules'],
@@ -372,10 +467,10 @@ export function createOpenApiDocument() {
           },
         },
       },
-      '/api/v1/admin/operators': {
+      '/api/v1/admin/operator-options': {
         get: {
           tags: ['Admin: licences'],
-          operationId: 'getOperators',
+          operationId: 'getOperatorOptions',
           summary: 'Operators a jeep can be registered under',
           security: [{ bearerAuth: [] }],
           responses: {
@@ -385,6 +480,7 @@ export function createOpenApiDocument() {
         },
       },
       '/api/v1/admin/vehicles': {
+        get: listRecords('listJeeps', 'All jeeps, by registration', vehicleRecordsPageSchema),
         post: {
           tags: ['Admin: licences'],
           operationId: 'registerJeep',

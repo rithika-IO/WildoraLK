@@ -37,6 +37,7 @@ const app = createApp({
   licences: { licencesService: services.licencesService, accessTokens },
   sessions: { sessionsService: services.sessionsService, accessTokens },
   rules: { rulesService: services.rulesService, accessTokens },
+  records: { recordsService: services.recordsService, accessTokens },
   trustProxyHops: env.TRUST_PROXY_HOPS,
 })
 

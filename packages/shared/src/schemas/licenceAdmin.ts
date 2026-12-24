@@ -56,6 +56,8 @@ export const jeepSchema = z
     seats: z.number().int(),
     /** null = the jeep belongs to an independent driver. */
     operator: operatorOptionSchema.nullable(),
+    /** A retired jeep cannot be given to a driver. */
+    retired: z.boolean(),
   })
   .meta({ id: 'Jeep' })
 

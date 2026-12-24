@@ -2,7 +2,6 @@ import type { LicenceDecision, LicenceQueueQuery, RegisterJeepRequest } from '@w
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, withAuth } from '../lib/api.ts'
 
-// Every key starts with 'licences', so one invalidate refreshes the queue, counts and details.
 const ALL = ['licences'] as const
 
 export function useLicenceQueue(query: LicenceQueueQuery) {
@@ -28,7 +27,7 @@ export function useLicenceDetail(driverId: string) {
 export function useOperators() {
   return useQuery({
     queryKey: ['operators'],
-    queryFn: () => withAuth(() => api.getOperators()),
+    queryFn: () => withAuth(() => api.getOperatorOptions()),
   })
 }
 
@@ -37,7 +36,8 @@ export function useDecideLicence(driverId: string) {
   return useMutation({
     mutationFn: (decision: LicenceDecision) =>
       withAuth(() => api.decideLicence(driverId, decision)),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ALL }),
+    // Decisions and new jeeps also change the driver, jeep and operator records.
+    onSuccess: () => queryClient.invalidateQueries(),
   })
 }
 
@@ -45,6 +45,6 @@ export function useRegisterJeep() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (jeep: RegisterJeepRequest) => withAuth(() => api.registerJeep(jeep)),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ALL }),
+    onSuccess: () => queryClient.invalidateQueries(),
   })
 }

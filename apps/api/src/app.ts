@@ -22,6 +22,7 @@ import {
   createPasswordAuthRouter,
   type PasswordAuthRoutesDeps,
 } from './modules/passwordAuth/passwordAuth.routes.ts'
+import { createRecordsRouter, type RecordsRoutesDeps } from './modules/records/records.routes.ts'
 import { createRulesRouter, type RulesRoutesDeps } from './modules/rules/rules.routes.ts'
 import {
   createSessionsRouter,
@@ -41,6 +42,7 @@ export interface AppDependencies {
   licences?: LicencesRoutesDeps
   sessions?: SessionsRoutesDeps
   rules?: RulesRoutesDeps
+  records?: RecordsRoutesDeps
   /** Proxies in front of the API (Railway: 1), so req.ip is the user's real address. */
   trustProxyHops?: number
 }
@@ -60,6 +62,7 @@ export function createApp({
   licences,
   sessions,
   rules,
+  records,
   trustProxyHops = 0,
 }: AppDependencies): Express {
   const app = express()
@@ -89,6 +92,7 @@ export function createApp({
   if (passwordAuth) v1.use(createPasswordAuthRouter(passwordAuth))
   if (rules) v1.use('/admin/rules', createRulesRouter(rules))
   if (sessions) v1.use(createSessionsRouter(sessions))
+  if (records) v1.use('/admin', createRecordsRouter(records))
   if (licences) v1.use('/admin', createLicencesRouter(licences))
   app.use('/api/v1', v1)
 

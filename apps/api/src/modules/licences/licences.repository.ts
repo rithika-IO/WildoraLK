@@ -7,10 +7,11 @@ import {
   type LicenceStatus,
   type OperatorOption,
 } from '@wildoralk/shared'
-import { and, asc, count, desc, eq, ilike, isNull, ne, or, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, isNull, ne, or, sql, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { Database } from '../../db/client.ts'
 import { auditLogs, driverProfiles, operators, users, vehicles } from '../../db/schema/index.ts'
+import { contains, phoneContains } from '../../db/search.ts'
 import { cancelFutureBookings } from '../sessions/sessions.repository.ts'
 
 export interface LicenceRecord extends LicenceQueueItem {
@@ -36,6 +37,9 @@ export interface DecisionToSave {
   auditAction: string
 }
 
+/** Thrown inside the approval transaction, so everything already written is rolled back. */
+export class JeepChangedError extends Error {}
+
 export interface NewJeep {
   regNo: string
   permitNo: string
@@ -43,19 +47,13 @@ export interface NewJeep {
   operatorId: string | null
 }
 
-/** In LIKE patterns % and _ are wildcards; escaping them makes the search literal. */
-const escapeLike = (text: string) => text.replaceAll(/[\\%_]/g, String.raw`\$&`)
-
 function searchFilter(search: string): SQL | undefined {
   if (!search) return undefined
-  const pattern = `%${escapeLike(search)}%`
-  // Phones are stored as +9477..., but admins type 077...: drop the spaces and the leading 0.
-  const phoneDigits = search.replaceAll(/[\s-]/g, '').replace(/^0/, '')
   return or(
-    ilike(users.fullName, pattern),
-    ilike(driverProfiles.licenceNo, pattern),
-    ilike(driverProfiles.jeepPermitNo, pattern),
-    phoneDigits ? ilike(users.phone, `%${escapeLike(phoneDigits)}%`) : undefined,
+    contains(users.fullName, search),
+    contains(driverProfiles.licenceNo, search),
+    contains(driverProfiles.jeepPermitNo, search),
+    phoneContains(users.phone, search),
   )
 }
 
@@ -168,6 +166,7 @@ export function createLicencesRepository(db: Database) {
             name: operators.name,
             status: operators.status,
           },
+          retired: sql<boolean>`${vehicles.retiredAt} IS NOT NULL`,
         })
         .from(vehicles)
         .leftJoin(operators, eq(operators.operatorId, vehicles.operatorId))
@@ -214,6 +213,7 @@ export function createLicencesRepository(db: Database) {
             verifiedAt: at,
             ...(next.licenceExpiry && { licenceExpiry: next.licenceExpiry }),
             ...next.link,
+            version: sql`${driverProfiles.version} + 1`,
           })
           .where(
             and(
@@ -227,6 +227,23 @@ export function createLicencesRepository(db: Database) {
           )
           .returning({ driverId: driverProfiles.driverId })
         if (updated.length === 0) return null
+
+        if (next.link && expected.jeepPermitNo) {
+          // FOR SHARE: the jeep cannot be retired or moved to another operator until this
+          // approval is saved. If that has just happened, undo everything.
+          const [jeep] = await tx
+            .select({ operatorId: vehicles.operatorId })
+            .from(vehicles)
+            .where(
+              and(
+                eq(vehicles.vehicleId, next.link.vehicleId),
+                eq(vehicles.permitNo, expected.jeepPermitNo),
+                isNull(vehicles.retiredAt),
+              ),
+            )
+            .for('share')
+          if (jeep?.operatorId !== next.link.operatorId) throw new JeepChangedError()
+        }
 
         const cancelledBookings =
           next.status === 'suspended' ? await cancelFutureBookings(tx, driverId, at) : 0

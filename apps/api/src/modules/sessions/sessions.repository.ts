@@ -34,6 +34,7 @@ export interface BookingFacts {
   } | null
   session: { date: string; slot: SessionSlot; status: SessionStatus; capacity: number } | null
   activeBookings: number
+  jeepRetired: boolean
   driverHasBooking: boolean
   jeepHasBooking: boolean
 }
@@ -41,12 +42,8 @@ export interface BookingFacts {
 /** Cancelled bookings do not take a place; booked and completed ones do. */
 const active = ne(sessionBookings.status, 'cancelled')
 
-/**
- * Cancels a driver's bookings for sessions that have not started. Takes a transaction because
- * a suspension (licences module) must cancel them together with the status change: either both
- * happen or neither does.
- */
-export async function cancelFutureBookings(tx: Transaction, driverId: string, at: Date) {
+/** A driver's bookings for sessions that have not started. */
+export async function findFutureBookings(tx: Transaction, driverId: string, at: Date) {
   const rows = await tx
     .select({
       bookingId: sessionBookings.bookingId,
@@ -62,17 +59,40 @@ export async function cancelFutureBookings(tx: Transaction, driverId: string, at
         gte(safariSessions.date, colomboDate(at)),
       ),
     )
-  const ids = rows
-    .filter((row) => sessionStartsAt(row.date, row.slot) > at)
-    .map((row) => row.bookingId)
+  return rows.filter((row) => sessionStartsAt(row.date, row.slot) > at)
+}
+
+async function updateFutureBookings(
+  tx: Transaction,
+  driverId: string,
+  at: Date,
+  change: { status: 'cancelled' } | { vehicleId: string },
+) {
+  const ids = (await findFutureBookings(tx, driverId, at)).map((row) => row.bookingId)
   if (ids.length === 0) return 0
-  const cancelled = await tx
+  const updated = await tx
     .update(sessionBookings)
-    .set({ status: 'cancelled' })
+    .set(change)
     .where(and(inArray(sessionBookings.bookingId, ids), eq(sessionBookings.status, 'booked')))
     .returning({ bookingId: sessionBookings.bookingId })
-  return cancelled.length
+  return updated.length
 }
+
+/**
+ * These two take a transaction because they belong to a bigger change (a suspension, or a new
+ * jeep for the driver): either everything is saved or nothing is. Both return how many
+ * bookings they changed.
+ */
+export const cancelFutureBookings = (tx: Transaction, driverId: string, at: Date) =>
+  updateFutureBookings(tx, driverId, at, { status: 'cancelled' })
+
+/** Breaks a UNIQUE index, and so saves nothing, if the new jeep is already booked in one. */
+export const moveFutureBookings = (
+  tx: Transaction,
+  driverId: string,
+  vehicleId: string,
+  at: Date,
+) => updateFutureBookings(tx, driverId, at, { vehicleId })
 
 /** Database access for park sessions and bookings (US03). */
 export function createSessionsRepository(db: Database) {
@@ -193,6 +213,14 @@ export function createSessionsRepository(db: Database) {
           .from(driverProfiles)
           .where(eq(driverProfiles.userId, userId))
           .for('share')
+        // The jeep too, so it cannot be retired in between.
+        const [jeep] = driver?.vehicleId
+          ? await tx
+              .select({ retiredAt: vehicles.retiredAt })
+              .from(vehicles)
+              .where(eq(vehicles.vehicleId, driver.vehicleId))
+              .for('share')
+          : []
         const [session] = await tx
           .select({
             date: safariSessions.date,
@@ -213,6 +241,7 @@ export function createSessionsRepository(db: Database) {
           driver: driver ?? null,
           session: session ?? null,
           activeBookings: bookings.length,
+          jeepRetired: Boolean(jeep?.retiredAt),
           driverHasBooking: bookings.some((b) => b.driverId === driver?.driverId),
           jeepHasBooking: bookings.some((b) => b.vehicleId === driver?.vehicleId),
         })

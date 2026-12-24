@@ -26,6 +26,7 @@ const facts: BookingFacts = {
   activeBookings: 29,
   driverHasBooking: false,
   jeepHasBooking: false,
+  jeepRetired: false,
 }
 type Change = {
   driver?: Partial<NonNullable<BookingFacts['driver']>>
@@ -46,6 +47,7 @@ describe('checkBooking (US03 rules)', () => {
   it.each<[string, Change, object]>([
     ['TC105: a full session', { activeBookings: 30 }, { status: 409, code: 'SESSION_FULL' }],
     ['a second booking', { driverHasBooking: true }, { code: 'ALREADY_BOOKED' }],
+    ['a retired jeep', { jeepRetired: true }, { code: 'CONFLICT' }],
     ['a jeep someone else booked', { jeepHasBooking: true }, { code: 'ALREADY_BOOKED' }],
     ['a suspended driver', { driver: { licenceStatus: 'suspended' } }, { status: 403 }],
     ['a driver without a jeep', { driver: { vehicleId: null } }, { code: 'CONFLICT' }],

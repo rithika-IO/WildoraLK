@@ -33,6 +33,7 @@ const jeep: Jeep = {
   permitNo: 'YP-118',
   seats: 6,
   operator: null,
+  retired: false,
 }
 
 /** One driver, an optional jeep, and an SMS outbox. */
