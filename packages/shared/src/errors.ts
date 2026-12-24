@@ -10,6 +10,10 @@ export const ERROR_CODES = [
   'LICENCE_NOT_APPROVED',
   'NOT_FOUND',
   'CONFLICT',
+  'LICENCE_TAKEN',
+  'PHONE_TAKEN',
+  'CODE_INVALID',
+  'CODE_EXPIRED',
   'RATE_LIMITED',
   'INTERNAL',
 ] as const

@@ -13,6 +13,7 @@ export const SEED_IDS = {
     pendingDriver: '00000000-0000-4000-8000-000000000003',
     operatorOwner: '00000000-0000-4000-8000-000000000004',
     visitor: '00000000-0000-4000-8000-000000000005',
+    rejectedDriver: '00000000-0000-4000-8000-000000000006',
   },
   operators: {
     leopardTrails: '00000000-0000-4000-8000-000000000101',
@@ -22,6 +23,7 @@ export const SEED_IDS = {
     approved: '00000000-0000-4000-8000-000000000201',
     pending: '00000000-0000-4000-8000-000000000202',
     owner: '00000000-0000-4000-8000-000000000203',
+    rejected: '00000000-0000-4000-8000-000000000204',
   },
   vehicles: {
     jeep1: '00000000-0000-4000-8000-000000000301',
@@ -67,6 +69,14 @@ export const seedUsers = [
     fullName: 'Visitor User (demo)',
     email: 'visitor@wildoralk.test',
     phone: null,
+  },
+  {
+    // Signed up through the app (D-01), so no email; the admin rejected the licence.
+    userId: U.rejectedDriver,
+    role: 'driver',
+    fullName: 'Ruwan Fernando (demo)',
+    email: null,
+    phone: '+94770000006',
   },
 ] as const
 

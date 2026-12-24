@@ -2,11 +2,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useState } from 'react'
+import { AuthProvider, useAuth } from '../src/auth/AuthProvider.tsx'
 import { colors } from '../src/theme.ts'
 
 /**
  * Root of the app. Expo Router turns every file in app/ into a screen (app/index.tsx is "/").
- * This layout wraps all screens: one QueryClient for API caching, and a stack navigator.
+ * This layout wraps all screens: one QueryClient for API caching, the signed-in state, and a
+ * stack navigator.
  */
 export default function RootLayout() {
   // useState keeps the same QueryClient across re-renders.
@@ -14,16 +16,55 @@ export default function RootLayout() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <StatusBar style="light" />
-      <Stack
-        screenOptions={{
-          headerStyle: { backgroundColor: colors.forest900 },
-          headerTintColor: colors.cream,
-          contentStyle: { backgroundColor: colors.cream },
-        }}
-      >
-        <Stack.Screen name="index" options={{ title: 'WildoraLK Driver' }} />
-      </Stack>
+      <AuthProvider>
+        <StatusBar style="light" />
+        <Screens />
+      </AuthProvider>
     </QueryClientProvider>
+  )
+}
+
+/**
+ * Stack.Protected hides screens whose guard is false. If a signed-out driver somehow lands on
+ * the pending screen (or a signed-in one on sign-in), they are sent back to "/", which then
+ * picks the right screen. The API still checks every request: this is for a smooth app, not
+ * for security.
+ */
+function Screens() {
+  const { state } = useAuth()
+  const signedIn = state.status === 'signedIn'
+  const approved = signedIn && state.me.driver?.licenceStatus === 'approved'
+
+  return (
+    <Stack
+      screenOptions={{
+        headerStyle: { backgroundColor: colors.forest900 },
+        headerTintColor: colors.cream,
+        contentStyle: { backgroundColor: colors.cream },
+      }}
+    >
+      <Stack.Screen name="index" options={{ headerShown: false }} />
+
+      <Stack.Protected guard={state.status === 'signedOut'} redirectTo="index">
+        <Stack.Screen name="sign-in" options={{ title: 'Log in', headerBackVisible: false }} />
+        <Stack.Screen name="sign-up" options={{ title: 'Driver sign up' }} />
+        <Stack.Screen name="verify" options={{ title: 'Enter code' }} />
+      </Stack.Protected>
+
+      <Stack.Protected guard={signedIn && !approved} redirectTo="index">
+        <Stack.Screen
+          name="pending"
+          options={{ title: 'Your licence', headerBackVisible: false }}
+        />
+        <Stack.Screen name="edit-licence" options={{ title: 'Edit licence details' }} />
+      </Stack.Protected>
+
+      <Stack.Protected guard={approved} redirectTo="index">
+        <Stack.Screen
+          name="home"
+          options={{ title: 'WildoraLK Driver', headerBackVisible: false }}
+        />
+      </Stack.Protected>
+    </Stack>
   )
 }

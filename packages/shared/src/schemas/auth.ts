@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { USER_ROLES } from '../roles.ts'
-import { LICENCE_STATUSES } from '../statuses.ts'
+import { driverSummarySchema } from './driverAuth.ts'
 
 /** The signed-in user, as the apps see it. Never includes password hashes or tokens. */
 export const authUserSchema = z
@@ -40,13 +40,7 @@ export const refreshRequestSchema = z
 export const meResponseSchema = z
   .object({
     user: authUserSchema,
-    driver: z
-      .object({
-        driverId: z.uuid(),
-        licenceStatus: z.enum(LICENCE_STATUSES),
-        statusReason: z.string().nullable(),
-      })
-      .nullable(),
+    driver: driverSummarySchema.nullable(),
   })
   .meta({ id: 'MeResponse' })
 

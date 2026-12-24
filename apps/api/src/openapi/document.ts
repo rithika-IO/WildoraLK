@@ -1,6 +1,11 @@
 import {
   authSessionSchema,
+  codeSentResponseSchema,
+  driverCodeRequestSchema,
+  driverCodeVerifySchema,
+  driverRegisterRequestSchema,
   errorResponseSchema,
+  licenceResubmitRequestSchema,
   healthReportSchema,
   meResponseSchema,
   refreshRequestSchema,
@@ -19,7 +24,7 @@ export function createOpenApiDocument() {
     openapi: '3.1.0',
     info: {
       title: 'WildoraLK API',
-      version: '0.2.0',
+      version: '0.3.0',
       description:
         'Core API for the WildoraLK driver app, visitor app and admin console. Feature endpoints live under /api/v1. ' +
         'Send the access token as `Authorization: Bearer <token>`.',
@@ -28,6 +33,7 @@ export function createOpenApiDocument() {
     tags: [
       { name: 'System', description: 'Health and documentation' },
       { name: 'Auth', description: 'Sessions, tokens and the signed-in user (M1)' },
+      { name: 'Driver sign-in', description: 'Driver sign-up and SMS code sign-in (US01)' },
     ],
     paths: {
       '/health': {
@@ -80,6 +86,74 @@ export function createOpenApiDocument() {
           responses: {
             '200': { description: 'The signed-in user.', content: json(meResponseSchema) },
             '401': errorResponse('Missing or invalid access token.'),
+          },
+        },
+      },
+      '/api/v1/auth/driver/register': {
+        post: {
+          tags: ['Driver sign-in'],
+          operationId: 'registerDriver',
+          summary: 'Sign up as a driver (account starts as pending) and get an SMS code',
+          description:
+            'Phone, licence and permit numbers are normalised (e.g. "077 123 4567" becomes "+94771234567"). ' +
+            'In development the code is printed in the API terminal instead of being texted.',
+          requestBody: { content: json(driverRegisterRequestSchema) },
+          responses: {
+            '201': {
+              description: 'Account created; code sent.',
+              content: json(codeSentResponseSchema),
+            },
+            '400': errorResponse('VALIDATION_FAILED, with the invalid fields listed.'),
+            '409': errorResponse('LICENCE_TAKEN or PHONE_TAKEN.'),
+            '429': errorResponse('RATE_LIMITED: too many sign-ups from this address.'),
+          },
+        },
+      },
+      '/api/v1/auth/driver/request-code': {
+        post: {
+          tags: ['Driver sign-in'],
+          operationId: 'requestDriverCode',
+          summary: 'Text a sign-in code to a registered driver',
+          description:
+            'Always answers 202, whether or not the number has an account, so it cannot be used to find registered numbers. ' +
+            'A new code is sent at most every 45 seconds and 5 times an hour per number.',
+          requestBody: { content: json(driverCodeRequestSchema) },
+          responses: {
+            '202': { description: 'Request accepted.', content: json(codeSentResponseSchema) },
+            '400': errorResponse('VALIDATION_FAILED.'),
+            '429': errorResponse('RATE_LIMITED.'),
+          },
+        },
+      },
+      '/api/v1/auth/driver/verify-code': {
+        post: {
+          tags: ['Driver sign-in'],
+          operationId: 'verifyDriverCode',
+          summary: 'Exchange the SMS code for a session',
+          description:
+            'The newest code for the number works once, for 5 minutes, with 5 tries. The refresh token is returned in the body.',
+          requestBody: { content: json(driverCodeVerifySchema) },
+          responses: {
+            '200': { description: 'Signed in.', content: json(authSessionSchema) },
+            '400': errorResponse('CODE_INVALID (tries left in the message) or CODE_EXPIRED.'),
+            '429': errorResponse('RATE_LIMITED.'),
+          },
+        },
+      },
+      '/api/v1/drivers/me/licence': {
+        put: {
+          tags: ['Driver sign-in'],
+          operationId: 'resubmitLicence',
+          summary: 'Correct licence details while pending, or resubmit after a rejection',
+          security: [{ bearerAuth: [] }],
+          requestBody: { content: json(licenceResubmitRequestSchema) },
+          responses: {
+            '200': { description: 'Saved; status is pending.', content: json(meResponseSchema) },
+            '401': errorResponse('Not signed in.'),
+            '403': errorResponse('Not a driver.'),
+            '409': errorResponse(
+              'LICENCE_TAKEN, or CONFLICT if the licence is approved or suspended.',
+            ),
           },
         },
       },

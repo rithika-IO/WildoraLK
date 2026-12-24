@@ -22,7 +22,7 @@ export const driver = {
   phone: '+94770000002',
 }
 
-interface Row {
+export interface RefreshRow {
   tokenId: string
   userId: string
   tokenHash: string
@@ -32,8 +32,9 @@ interface Row {
   createdAt: Date
 }
 
-export function fakes(options: { loseRace?: boolean } = {}) {
-  const rows: Row[] = []
+/** In-memory refresh-token table. `rows` is exposed so tests can inspect what was stored. */
+export function createFakeRefreshTokens(options: { loseRace?: boolean } = {}) {
+  const rows: RefreshRow[] = []
   let next = 1
   const refreshTokens: RefreshTokensRepository = {
     async insert(row) {
@@ -59,13 +60,24 @@ export function fakes(options: { loseRace?: boolean } = {}) {
       for (const row of rows) if (row.userId === userId && !row.revokedAt) row.revokedAt = NOW
     },
   }
+  return { refreshTokens, rows }
+}
+
+export function fakes(options: { loseRace?: boolean } = {}) {
+  const { refreshTokens, rows } = createFakeRefreshTokens(options)
   const users: UsersRepository = {
     async findById(id) {
       return [visitor, driver].find((u) => u.userId === id) ?? null
     },
     async findDriverProfile(id) {
       return id === driver.userId
-        ? { driverId: 'drv-1', licenceStatus: 'pending', statusReason: null }
+        ? {
+            driverId: 'drv-1',
+            licenceNo: 'DEMO-LIC-1',
+            jeepPermitNo: 'DEMO-VP-1',
+            licenceStatus: 'pending' as const,
+            statusReason: null,
+          }
         : null
     },
   }

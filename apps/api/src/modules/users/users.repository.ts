@@ -23,6 +23,8 @@ export function createUsersRepository(db: Database) {
       const [profile] = await db
         .select({
           driverId: driverProfiles.driverId,
+          licenceNo: driverProfiles.licenceNo,
+          jeepPermitNo: driverProfiles.jeepPermitNo,
           licenceStatus: driverProfiles.licenceStatus,
           statusReason: driverProfiles.statusReason,
         })

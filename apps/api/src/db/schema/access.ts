@@ -15,7 +15,8 @@ import { licenceStatus, operatorStatus, userRole } from './enums.ts'
 
 // M1: who can use WildoraLK. Matches the User, Operator, DriverProfile and Vehicle entities
 // in the CW1 ERD. Changes from the ERD: conduct_score lives on driver_profiles, not operators;
-// drivers sign in with phone + one-time code, so they have no password (US01).
+// drivers sign in with phone + one-time code, so they have no password and no required email
+// (US01).
 
 export const users = pgTable(
   'users',
@@ -23,7 +24,8 @@ export const users = pgTable(
     userId: uuid('user_id').primaryKey().defaultRandom(),
     role: userRole('role').notNull(),
     fullName: varchar('full_name', { length: 120 }).notNull(),
-    email: varchar('email', { length: 254 }).notNull().unique(),
+    // Optional for drivers: they sign up with name, phone, licence and permit only (D-01).
+    email: varchar('email', { length: 254 }).unique(),
     phone: varchar('phone', { length: 20 }).unique(), // optional: visitors may sign up by email only
     passwordHash: text('password_hash'), // null for drivers (phone + one-time code)
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -38,6 +40,7 @@ export const users = pgTable(
       sql`${t.role} = 'driver' OR ${t.passwordHash} IS NOT NULL`,
     ),
     check('users_driver_has_phone', sql`${t.role} <> 'driver' OR ${t.phone} IS NOT NULL`),
+    check('users_email_unless_driver', sql`${t.role} = 'driver' OR ${t.email} IS NOT NULL`),
   ],
 )
 
@@ -74,7 +77,8 @@ export const driverProfiles = pgTable(
     // The jeep this driver books sessions with, linked by the admin at approval (US02).
     vehicleId: uuid('vehicle_id').references(() => vehicles.vehicleId, { onDelete: 'set null' }),
     licenceStatus: licenceStatus('licence_status').notNull().default('pending'),
-    licenceExpiry: date('licence_expiry', { mode: 'string' }).notNull(),
+    // Read from the licence card by the admin during verification (US02), so unknown until then.
+    licenceExpiry: date('licence_expiry', { mode: 'string' }),
     verifiedBy: uuid('verified_by').references(() => users.userId, { onDelete: 'set null' }),
     verifiedAt: timestamp('verified_at', { withTimezone: true }),
     // Why a licence was rejected or suspended; shown to the driver (US02 criterion 3).
@@ -91,6 +95,11 @@ export const driverProfiles = pgTable(
     check(
       'driver_profiles_reason_when_refused',
       sql`${t.licenceStatus} IN ('pending', 'approved') OR ${t.statusReason} IS NOT NULL`,
+    ),
+    // An approved (or later suspended) licence must have a recorded expiry date.
+    check(
+      'driver_profiles_expiry_once_approved',
+      sql`${t.licenceStatus} IN ('pending', 'rejected') OR ${t.licenceExpiry} IS NOT NULL`,
     ),
     check('driver_profiles_conduct_score_range', sql`${t.conductScore} BETWEEN 0 AND 100`),
     // An approved or rejected licence must record which admin made the decision, and when.

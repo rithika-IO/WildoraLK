@@ -33,3 +33,7 @@ export const forbidden = (message = 'You do not have permission to do this.') =>
 export const notFound = (message = 'Not found.') => new AppError(404, 'NOT_FOUND', message)
 
 export const conflict = (message: string) => new AppError(409, 'CONFLICT', message)
+
+export const rateLimited = (
+  message = 'Too many attempts. Please wait a few minutes and try again.',
+) => new AppError(429, 'RATE_LIMITED', message)
