@@ -1,26 +1,9 @@
-import { ApiError } from '@wildoralk/shared'
-import { useAuth } from '@wildoralk/ui/auth'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, withAuth } from '../lib/api.ts'
+import { api } from '../lib/api.ts'
+import { useApprovedCall } from './useApprovedCall.ts'
 
 // Every key starts with 'sessions', so one invalidate refreshes places left and my bookings.
 const ALL = ['sessions'] as const
-
-/**
- * Runs a call for approved drivers. If the licence was suspended since the app was opened, any
- * of these calls finds out first: reload /me, and the layout moves to D-03 with the reason.
- */
-function useApprovedCall() {
-  const { reload } = useAuth()
-  return async <T>(call: () => Promise<T>): Promise<T> => {
-    try {
-      return await withAuth(call)
-    } catch (error) {
-      if (error instanceof ApiError && error.code === 'LICENCE_NOT_APPROVED') void reload()
-      throw error
-    }
-  }
-}
 
 /** Places left on one day. Refreshed every 30 s, because other drivers are booking too. */
 export function useSessions(date: string) {

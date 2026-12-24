@@ -6,6 +6,7 @@ import { ApiStatus } from '../src/components/ApiStatus.tsx'
 import { Banner } from '../src/components/Banner.tsx'
 import { Button } from '../src/components/Button.tsx'
 import { DayPicker } from '../src/components/DayPicker.tsx'
+import { ParkPackCard } from '../src/components/ParkPackCard.tsx'
 import { Screen } from '../src/components/Screen.tsx'
 import { SessionCard } from '../src/components/SessionCard.tsx'
 import { useHealth } from '../src/hooks/useHealth.ts'
@@ -96,6 +97,8 @@ export default function HomeScreen() {
           ))}
         </View>
       ) : null}
+
+      <ParkPackCard />
 
       <Text style={styles.subheading}>Book a session</Text>
       <DayPicker

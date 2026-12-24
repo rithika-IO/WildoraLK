@@ -44,6 +44,12 @@ import {
   type UpdateVehicleRequest,
   type VehicleRecord,
 } from '../schemas/records.ts'
+import {
+  parkPackSchema,
+  parkPackVersionSchema,
+  type ParkPack,
+  type ParkPackVersion,
+} from '../schemas/parkPack.ts'
 import { parkRulesSchema, type ParkRules, type UpdateRulesRequest } from '../schemas/rules.ts'
 import {
   bookingSchema,
@@ -295,6 +301,17 @@ export function createApiClient(
         method: 'DELETE',
         auth: true,
       })
+    },
+
+    // ---- Driver: park pack for dead spots (US08) ----
+
+    getParkPackVersion(): Promise<ParkPackVersion> {
+      return request('/api/v1/park-pack/version', parkPackVersionSchema, { auth: true })
+    },
+
+    /** Throws a ZodError for a pack of another park or format. 409 without a booked session. */
+    getParkPack(): Promise<ParkPack> {
+      return request('/api/v1/park-pack', parkPackSchema, { auth: true })
     },
 
     // ---- Admin: licences and jeeps (US02) ----
