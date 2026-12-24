@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Types, constants, Zod schemas and the typed API client shared by the API and all apps.",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./test-samples": "./test/samples.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

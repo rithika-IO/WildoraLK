@@ -1,38 +1,12 @@
 import { DatabaseSync } from 'node:sqlite'
 import { speedLimitOf, type ParkPack } from '@wildoralk/shared'
+import { SAMPLE_ROAD, samplePack as pack } from '@wildoralk/shared/test-samples'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { migrate, type Sql } from '../src/lib/database.ts'
 import { loadPack, savePack } from '../src/lib/packStore.ts'
 import { savedAtLabel, sizeLabel } from '../src/lib/packText.ts'
 
-const ZONE = '00000000-0000-4000-8000-000000000402'
-const ROAD = '00000000-0000-4000-8000-000000000601'
 const NOW = new Date('2026-12-25T00:40:00Z')
-const pack: ParkPack = {
-  park: 'yala-block-1',
-  format: 1,
-  version: 3,
-  settings: { sightingExpiryMinutes: 45, outOfTurnMetres: 200 },
-  roads: {
-    type: 'FeatureCollection',
-    features: [
-      {
-        type: 'Feature',
-        geometry: {
-          type: 'LineString',
-          coordinates: [
-            [81.51, 6.36],
-            [81.52, 6.37],
-          ],
-        },
-        properties: { segmentId: ROAD, name: 'Coastal track', zoneId: ZONE },
-      },
-    ],
-  },
-  zones: [{ zoneId: ZONE, name: 'Block 1 coast', speedLimit: 25 }],
-  species: [{ species: 'කොටියා', defaultCap: 5, viewMinutes: 10, sensitive: true }],
-  signal: { type: 'FeatureCollection', features: [] },
-}
 
 /** Node's SQLite with the method names of expo-sqlite. No network anywhere in this file. */
 function testDatabase() {
@@ -60,7 +34,7 @@ describe('park pack on the phone (US08)', () => {
     await savePack(db, pack, NOW)
     const saved = await loadPack(db)
     expect(saved?.pack).toEqual(pack)
-    expect(speedLimitOf(saved!.pack, ROAD)).toBe(25)
+    expect(speedLimitOf(saved!.pack, SAMPLE_ROAD)).toBe(25)
   })
 
   it('criterion 4: remembers the size in bytes and the download time', async () => {
