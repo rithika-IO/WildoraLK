@@ -1,8 +1,8 @@
 import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { Stack } from 'expo-router'
+import { Link, Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect, useState } from 'react'
-import { AppState } from 'react-native'
+import { AppState, StyleSheet } from 'react-native'
 import { AuthProvider, useAuth } from '@wildoralk/ui/auth'
 import { session } from '../src/lib/api.ts'
 import { colors } from '../src/theme.ts'
@@ -84,8 +84,13 @@ function Screens() {
       <Stack.Protected guard={approved} redirectTo={landing}>
         <Stack.Screen
           name="home"
-          options={{ title: 'WildoraLK Driver', headerBackVisible: false }}
+          options={{
+            title: 'WildoraLK Driver',
+            headerBackVisible: false,
+            headerRight: ProfileLink,
+          }}
         />
+        <Stack.Screen name="profile" options={{ title: 'Profile' }} />
       </Stack.Protected>
 
       {/* Also when the app was opened in a dead spot: the saved pack is there for exactly that. */}
@@ -95,3 +100,17 @@ function Screens() {
     </Stack>
   )
 }
+
+/** In the header of the home screen. M2's bottom tabs (Map, Bookings, Conduct) can replace it. */
+function ProfileLink() {
+  return (
+    <Link href="/profile" accessibilityRole="button" style={styles.profileLink}>
+      Profile
+    </Link>
+  )
+}
+
+const styles = StyleSheet.create({
+  // Padding makes the area to tap at least 44 px high.
+  profileLink: { padding: 12, fontSize: 17, fontWeight: '700', color: colors.cream },
+})

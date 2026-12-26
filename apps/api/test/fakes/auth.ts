@@ -77,6 +77,10 @@ export function fakes(options: { loseRace?: boolean } = {}) {
             jeepPermitNo: 'DEMO-VP-1',
             licenceStatus: 'pending' as const,
             statusReason: null,
+            licenceExpiry: null,
+            jeepRegNo: null,
+            operatorName: null,
+            conductScore: 100,
           }
         : null
     },
