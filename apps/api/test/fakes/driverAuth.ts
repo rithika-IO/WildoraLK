@@ -90,6 +90,10 @@ export function driverAuthWorld() {
         jeepPermitNo: profile.jeepPermitNo,
         licenceStatus: profile.licenceStatus,
         statusReason: profile.statusReason,
+        licenceExpiry: null,
+        jeepRegNo: null,
+        operatorName: null,
+        conductScore: 100,
       }
     },
   }

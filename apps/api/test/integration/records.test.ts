@@ -149,6 +149,16 @@ describe('US02 records (real database)', () => {
       operatorName: 'Yala Leopard Trails (demo)',
       version: 2,
     })
+    // The driver sees it on their own profile (D-04).
+    const me = await request(app)
+      .get('/api/v1/me')
+      .set('Authorization', await bearerFor(d.userId))
+    expect(me.body.driver).toMatchObject({
+      jeepRegNo: next.regNo,
+      operatorName: 'Yala Leopard Trails (demo)',
+      licenceExpiry: expiry,
+      conductScore: 100,
+    })
     expect(await jeepBooked(upcoming, d.driverId)).toBe(next.vehicleId)
     expect(await jeepBooked(past, d.driverId)).toBe(d.jeep.vehicleId)
     const entries = await auditFor(d.driverId)
@@ -263,8 +273,10 @@ describe('US02 records (real database)', () => {
       .update(vehicles)
       .set({ retiredAt: new Date() })
       .where(eq(vehicles.vehicleId, spare.vehicleId))
+    // Not a seed driver: their bookings would show up in the developer's own app.
+    const other = await newDriver()
     const session = await sessionWith(2, [
-      { driverId: SEED_IDS.drivers.approved, vehicleId: SEED_IDS.vehicles.jeep1 },
+      { driverId: other.driverId, vehicleId: other.jeep.vehicleId },
     ])
     const booking = await request(app)
       .post(`/api/v1/sessions/${session}/bookings`)

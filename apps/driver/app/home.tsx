@@ -1,5 +1,5 @@
 import { colomboDate, type Booking } from '@wildoralk/shared'
-import { useAuth, useSignedInMe } from '@wildoralk/ui/auth'
+import { useSignedInMe } from '@wildoralk/ui/auth'
 import { useState } from 'react'
 import { ActivityIndicator, Alert, RefreshControl, StyleSheet, Text, View } from 'react-native'
 import { ApiStatus } from '../src/components/ApiStatus.tsx'
@@ -27,7 +27,6 @@ import { colors } from '../src/theme.ts'
  */
 export default function HomeScreen() {
   const me = useSignedInMe()
-  const { signOut } = useAuth()
   const [date, setDate] = useState(() => colomboDate())
   const day = useSessions(date)
   const bookings = useMyBookings()
@@ -128,7 +127,6 @@ export default function HomeScreen() {
       ))}
 
       {__DEV__ ? <DevApiStatus /> : null}
-      <Button label="Log out" variant="link" onPress={() => void signOut()} />
     </Screen>
   )
 }

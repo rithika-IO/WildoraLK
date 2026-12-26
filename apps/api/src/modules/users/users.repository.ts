@@ -1,6 +1,6 @@
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import type { Database } from '../../db/client.ts'
-import { driverProfiles, users } from '../../db/schema/index.ts'
+import { driverProfiles, operators, users, vehicles } from '../../db/schema/index.ts'
 
 /** Database queries about users. Services call these; nothing else touches the tables. */
 export function createUsersRepository(db: Database) {
@@ -27,8 +27,15 @@ export function createUsersRepository(db: Database) {
           jeepPermitNo: driverProfiles.jeepPermitNo,
           licenceStatus: driverProfiles.licenceStatus,
           statusReason: driverProfiles.statusReason,
+          licenceExpiry: driverProfiles.licenceExpiry,
+          jeepRegNo: vehicles.regNo,
+          operatorName: operators.name,
+          // PostgreSQL returns exact decimals as text; the apps want a number.
+          conductScore: sql<number>`${driverProfiles.conductScore}`.mapWith(Number),
         })
         .from(driverProfiles)
+        .leftJoin(vehicles, eq(vehicles.vehicleId, driverProfiles.vehicleId))
+        .leftJoin(operators, eq(operators.operatorId, driverProfiles.operatorId))
         .where(eq(driverProfiles.userId, userId))
       return profile ?? null
     },

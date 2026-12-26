@@ -80,7 +80,7 @@ export function createDriversRepository(db: Database) {
      */
     async resubmit(
       userId: string,
-      previous: DriverSummary,
+      previous: Pick<DriverSummary, 'driverId' | 'jeepPermitNo' | 'licenceNo' | 'licenceStatus'>,
       details: { licenceNo: string; jeepPermitNo: string },
     ): Promise<boolean> {
       return db.transaction(async (tx) => {

@@ -111,6 +111,13 @@ export const driverSummarySchema = z
     jeepPermitNo: z.string().nullable(),
     licenceStatus: z.enum(LICENCE_STATUSES),
     statusReason: z.string().nullable(),
+    // For the profile screen (D-04). The first three are null until an admin approves.
+    licenceExpiry: z.iso.date().nullable(),
+    jeepRegNo: z.string().nullable(),
+    /** null also for an independent driver. */
+    operatorName: z.string().nullable(),
+    /** 0 to 100. Everybody starts at 100; M3's conduct scoring lowers it (US21). */
+    conductScore: z.number().min(0).max(100),
   })
   .meta({ id: 'DriverSummary' })
 
