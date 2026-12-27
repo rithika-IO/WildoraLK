@@ -1,0 +1,39 @@
+import type { NextFunction, Request, Response } from 'express'
+import type { createSightingsService } from './sightings.service.ts'
+
+type SightingsService = ReturnType<typeof createSightingsService>
+
+export function createSightingsController(service: SightingsService) {
+  return {
+    async create(req: Request, res: Response, next: NextFunction) {
+      try {
+        const { sessionId, species, lat, lng, sensitive, mode, clientId, seenAt } = req.body ?? {}
+
+        if (!sessionId || typeof species !== 'string' || typeof lat !== 'number' || typeof lng !== 'number') {
+          res.status(400).json({ error: 'sessionId, species, lat, and lng are required' })
+          return
+        }
+
+        const result = await service.createSighting({
+          sessionId,
+          species,
+          lat,
+          lng,
+          sensitive,
+          mode,
+          clientId,
+          seenAt,
+        })
+
+        res.status(result.merged || result.deduplicated ? 200 : 201).json(result)
+      } catch (err) {
+        const statusCode = (err as { statusCode?: number }).statusCode
+        if (statusCode) {
+          res.status(statusCode).json({ error: (err as Error).message })
+          return
+        }
+        next(err)
+      }
+    },
+  }
+}

@@ -1,0 +1,12 @@
+import { Router } from 'express'
+import { createSightingsController } from './sightings.controller.ts'
+import { createSightingsService, type SightingsServiceDeps } from './sightings.service.ts'
+
+export function createSightingsRouter(deps: SightingsServiceDeps): Router {
+  const controller = createSightingsController(createSightingsService(deps))
+  const router = Router()
+
+  router.post('/', controller.create)
+
+  return router
+}
