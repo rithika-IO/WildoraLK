@@ -5,6 +5,16 @@ type SightingsService = ReturnType<typeof createSightingsService>
 
 export function createSightingsController(service: SightingsService) {
   return {
+    async list(req: Request, res: Response, next: NextFunction) {
+      try {
+        const zone = typeof req.query.zone === 'string' ? req.query.zone : undefined
+        const sightings = await service.listSightings(zone)
+        res.status(200).json({ sightings })
+      } catch (err) {
+        next(err)
+      }
+    },
+
     async create(req: Request, res: Response, next: NextFunction) {
       try {
         const { sessionId, species, lat, lng, sensitive, mode, clientId, seenAt } = req.body ?? {}

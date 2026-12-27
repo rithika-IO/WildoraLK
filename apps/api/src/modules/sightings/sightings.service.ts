@@ -126,5 +126,67 @@ export function createSightingsService({ db, logger }: SightingsServiceDeps) {
         sensitive,
       }
     },
+
+    async listSightings(zone?: string) {
+      const params: string[] = []
+      let whereClause = `WHERE s.status = 'active'`
+
+      if (zone) {
+        params.push(zone)
+        whereClause += ` AND LOWER(s.zone) = LOWER($1)`
+      }
+
+      const res = await db.query<{
+        sighting_id: string
+        species: string
+        zone: string
+        cap: number
+        view_minutes: number
+        sensitive: boolean
+        status: string
+        mode: string
+        seen_at: string
+        lng: number
+        lat: number
+        queue_count: number
+      }>(
+        `SELECT
+           s.sighting_id,
+           r.species,
+           s.zone,
+           s.cap,
+           s.view_minutes,
+           s.sensitive,
+           s.status,
+           s.mode,
+           s.seen_at,
+           ST_X(s.location::geometry) AS lng,
+           ST_Y(s.location::geometry) AS lat,
+           COUNT(q.queue_entry_id)::int AS queue_count
+         FROM sightings s
+         JOIN species_rules r ON r.species_rule_id = s.species_rule_id
+         LEFT JOIN queue_entries q
+           ON q.sighting_id = s.sighting_id
+          AND q.status IN ('waiting', 'active')
+         ${whereClause}
+         GROUP BY s.sighting_id, r.species
+         ORDER BY s.seen_at DESC`,
+        params,
+      )
+
+      return res.rows.map((row) => ({
+        sightingId: row.sighting_id,
+        species: row.species,
+        zone: row.zone,
+        cap: row.cap,
+        viewMinutes: row.view_minutes,
+        sensitive: row.sensitive,
+        status: row.status,
+        mode: row.mode,
+        seenAt: row.seen_at,
+        location: { lat: row.lat, lng: row.lng },
+        queueCount: row.queue_count,
+      }))
+    },
   }
 }

@@ -6,6 +6,7 @@ export function createSightingsRouter(deps: SightingsServiceDeps): Router {
   const controller = createSightingsController(createSightingsService(deps))
   const router = Router()
 
+  router.get('/', controller.list)
   router.post('/', controller.create)
 
   return router
