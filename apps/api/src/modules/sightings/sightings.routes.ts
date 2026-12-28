@@ -8,6 +8,8 @@ export function createSightingsRouter(deps: SightingsServiceDeps): Router {
 
   router.get('/', controller.list)
   router.post('/', controller.create)
+  router.post('/:id/join', controller.joinQueue)
+  router.post('/:id/leave', controller.leaveQueue)
 
   return router
 }

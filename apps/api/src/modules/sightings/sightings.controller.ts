@@ -45,5 +45,57 @@ export function createSightingsController(service: SightingsService) {
         next(err)
       }
     },
+
+    async joinQueue(req: Request, res: Response, next: NextFunction) {
+      try {
+        const sightingId = req.params.id
+        const { sessionId } = req.body ?? {}
+
+        if (!sightingId || typeof sightingId !== 'string') {
+          res.status(400).json({ error: 'sighting id is required' })
+          return
+        }
+        if (!sessionId || typeof sessionId !== 'string') {
+          res.status(400).json({ error: 'sessionId is required' })
+          return
+        }
+
+        const result = await service.joinSightingQueue({ sightingId, sessionId })
+        res.status(result.alreadyJoined ? 200 : 201).json(result)
+      } catch (err) {
+        const statusCode = (err as { statusCode?: number }).statusCode
+        if (statusCode) {
+          res.status(statusCode).json({ error: (err as Error).message })
+          return
+        }
+        next(err)
+      }
+    },
+
+    async leaveQueue(req: Request, res: Response, next: NextFunction) {
+      try {
+        const sightingId = req.params.id
+        const { sessionId } = req.body ?? {}
+
+        if (!sightingId || typeof sightingId !== 'string') {
+          res.status(400).json({ error: 'sighting id is required' })
+          return
+        }
+        if (!sessionId || typeof sessionId !== 'string') {
+          res.status(400).json({ error: 'sessionId is required' })
+          return
+        }
+
+        const result = await service.leaveSightingQueue({ sightingId, sessionId })
+        res.status(200).json(result)
+      } catch (err) {
+        const statusCode = (err as { statusCode?: number }).statusCode
+        if (statusCode) {
+          res.status(statusCode).json({ error: (err as Error).message })
+          return
+        }
+        next(err)
+      }
+    },
   }
 }

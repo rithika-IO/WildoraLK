@@ -17,6 +17,16 @@ export interface CreateSightingInput {
   seenAt?: string
 }
 
+export interface JoinQueueInput {
+  sightingId: string
+  sessionId: string
+}
+
+export interface LeaveQueueInput {
+  sightingId: string
+  sessionId: string
+}
+
 function httpError(statusCode: number, message: string) {
   return Object.assign(new Error(message), { statusCode })
 }
@@ -187,6 +197,177 @@ export function createSightingsService({ db, logger }: SightingsServiceDeps) {
         location: { lat: row.lat, lng: row.lng },
         queueCount: row.queue_count,
       }))
+    },
+
+    async joinSightingQueue(input: JoinQueueInput) {
+      // 1. Check that the sighting exists and is active
+      const sightingRes = await db.query<{
+        sighting_id: string
+        cap: number
+        view_minutes: number
+        status: string
+      }>(
+        `SELECT sighting_id, cap, view_minutes, status
+         FROM sightings
+         WHERE sighting_id = $1
+         LIMIT 1`,
+        [input.sightingId],
+      )
+      const sighting = sightingRes.rows[0]
+      if (!sighting) throw httpError(404, 'Sighting not found')
+      if (sighting.status !== 'active') throw httpError(409, 'Sighting is no longer active')
+
+      // 2. If this session is already waiting/active, return their existing entry
+      const existingRes = await db.query<{
+        queue_entry_id: string
+        status: string
+        position: number
+      }>(
+        `SELECT queue_entry_id, status, position
+         FROM queue_entries
+         WHERE sighting_id = $1
+           AND session_id = $2
+           AND status IN ('waiting', 'active')
+         LIMIT 1`,
+        [input.sightingId, input.sessionId],
+      )
+      const existing = existingRes.rows[0]
+      if (existing) {
+        return {
+          queueEntryId: existing.queue_entry_id,
+          sightingId: input.sightingId,
+          status: existing.status,
+          position: existing.position,
+          alreadyJoined: true,
+        }
+      }
+
+      // 3. Check current active & waiting counts to enforce cap
+      const countsRes = await db.query<{
+        active_count: number
+        waiting_count: number
+      }>(
+        `SELECT
+           COUNT(*) FILTER (WHERE status = 'active')::int AS active_count,
+           COUNT(*) FILTER (WHERE status = 'waiting')::int AS waiting_count
+         FROM queue_entries
+         WHERE sighting_id = $1
+           AND status IN ('waiting', 'active')`,
+        [input.sightingId],
+      )
+      const activeCount = countsRes.rows[0]?.active_count ?? 0
+      const waitingCount = countsRes.rows[0]?.waiting_count ?? 0
+
+      const canEnterNow = activeCount < sighting.cap
+      const status = canEnterNow ? 'active' : 'waiting'
+      const position = canEnterNow ? 0 : waitingCount + 1
+
+      // 4. Insert the new queue entry
+      const insertRes = await db.query<{
+        queue_entry_id: string
+      }>(
+        `INSERT INTO queue_entries (sighting_id, session_id, status, position)
+         VALUES ($1, $2, $3, $4)
+         RETURNING queue_entry_id`,
+        [input.sightingId, input.sessionId, status, position],
+      )
+      const created = insertRes.rows[0]
+      if (!created) throw httpError(500, 'Failed to join queue')
+
+      logger.info(
+        { sightingId: input.sightingId, sessionId: input.sessionId, status, position },
+        'Joined sighting queue',
+      )
+
+      return {
+        queueEntryId: created.queue_entry_id,
+        sightingId: input.sightingId,
+        status,
+        position,
+        viewMinutes: sighting.view_minutes,
+        alreadyJoined: false,
+      }
+    },
+
+    async leaveSightingQueue(input: LeaveQueueInput) {
+      // 1. Find the session's current waiting/active entry
+      const entryRes = await db.query<{
+        queue_entry_id: string
+        status: string
+      }>(
+        `SELECT queue_entry_id, status
+         FROM queue_entries
+         WHERE sighting_id = $1
+           AND session_id = $2
+           AND status IN ('waiting', 'active')
+         LIMIT 1`,
+        [input.sightingId, input.sessionId],
+      )
+      const entry = entryRes.rows[0]
+      if (!entry) throw httpError(404, 'Active or waiting queue entry not found')
+
+      // 2. Mark this entry as completed/left
+      await db.query(
+        `UPDATE queue_entries
+         SET status = 'completed', position = 0
+         WHERE queue_entry_id = $1`,
+        [entry.queue_entry_id],
+      )
+
+      // 3. If they held an active slot, promote the next waiting vehicle
+      let promotedSessionId: string | null = null
+      if (entry.status === 'active') {
+        const nextRes = await db.query<{
+          queue_entry_id: string
+          session_id: string
+        }>(
+          `SELECT queue_entry_id, session_id
+           FROM queue_entries
+           WHERE sighting_id = $1
+             AND status = 'waiting'
+           ORDER BY position ASC, queue_entry_id ASC
+           LIMIT 1`,
+          [input.sightingId],
+        )
+        const nextEntry = nextRes.rows[0]
+        if (nextEntry) {
+          await db.query(
+            `UPDATE queue_entries
+             SET status = 'active', position = 0
+             WHERE queue_entry_id = $1`,
+            [nextEntry.queue_entry_id],
+          )
+          promotedSessionId = nextEntry.session_id
+
+          // Re-index remaining waiting entries so positions stay 1, 2, 3...
+          await db.query(
+            `WITH ordered AS (
+               SELECT queue_entry_id, ROW_NUMBER() OVER (ORDER BY position ASC, queue_entry_id ASC) AS new_pos
+               FROM queue_entries
+               WHERE sighting_id = $1
+                 AND status = 'waiting'
+             )
+             UPDATE queue_entries q
+             SET position = ordered.new_pos
+             FROM ordered
+             WHERE q.queue_entry_id = ordered.queue_entry_id`,
+            [input.sightingId],
+          )
+        }
+      }
+
+      logger.info(
+        { sightingId: input.sightingId, sessionId: input.sessionId, promotedSessionId },
+        'Left sighting queue',
+      )
+
+      return {
+        queueEntryId: entry.queue_entry_id,
+        sightingId: input.sightingId,
+        previousStatus: entry.status,
+        status: 'completed',
+        promotedSessionId,
+      }
     },
   }
 }
