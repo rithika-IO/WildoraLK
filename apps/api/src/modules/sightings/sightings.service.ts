@@ -32,6 +32,23 @@ function httpError(statusCode: number, message: string) {
 }
 
 export function createSightingsService({ db, logger }: SightingsServiceDeps) {
+  async function resolveBookingId(sessionId: string): Promise<string> {
+    const bookingRes = await db.query<{ booking_id: string }>(
+      `SELECT booking_id
+       FROM session_bookings
+       WHERE session_id = $1
+         AND status <> 'cancelled'
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [sessionId],
+    )
+    const bookingId = bookingRes.rows[0]?.booking_id
+    if (!bookingId) {
+      throw httpError(404, 'Active booking not found for session')
+    }
+    return bookingId
+  }
+
   return {
     async createSighting(input: CreateSightingInput) {
       // 1. Skip duplicates from offline retry (US16)
@@ -172,7 +189,7 @@ export function createSightingsService({ db, logger }: SightingsServiceDeps) {
            s.seen_at,
            ST_X(s.location::geometry) AS lng,
            ST_Y(s.location::geometry) AS lat,
-           COUNT(q.queue_entry_id)::int AS queue_count
+           COUNT(q.entry_id)::int AS queue_count
          FROM sightings s
          JOIN species_rules r ON r.species_rule_id = s.species_rule_id
          LEFT JOIN queue_entries q
@@ -217,24 +234,27 @@ export function createSightingsService({ db, logger }: SightingsServiceDeps) {
       if (!sighting) throw httpError(404, 'Sighting not found')
       if (sighting.status !== 'active') throw httpError(409, 'Sighting is no longer active')
 
-      // 2. If this session is already waiting/active, return their existing entry
+      // 2. Resolve booking_id from session_bookings
+      const bookingId = await resolveBookingId(input.sessionId)
+
+      // 3. Return existing active/waiting entry if present
       const existingRes = await db.query<{
-        queue_entry_id: string
+        entry_id: string
         status: string
         position: number
       }>(
-        `SELECT queue_entry_id, status, position
+        `SELECT entry_id, status, position
          FROM queue_entries
          WHERE sighting_id = $1
-           AND session_id = $2
+           AND booking_id = $2
            AND status IN ('waiting', 'active')
          LIMIT 1`,
-        [input.sightingId, input.sessionId],
+        [input.sightingId, bookingId],
       )
       const existing = existingRes.rows[0]
       if (existing) {
         return {
-          queueEntryId: existing.queue_entry_id,
+          queueEntryId: existing.entry_id,
           sightingId: input.sightingId,
           status: existing.status,
           position: existing.position,
@@ -242,45 +262,41 @@ export function createSightingsService({ db, logger }: SightingsServiceDeps) {
         }
       }
 
-      // 3. Check current active & waiting counts to enforce cap
+      // 4. Compute active count & next positive position (satisfies CHECK position > 0 & UNIQUE (sighting_id, position))
       const countsRes = await db.query<{
         active_count: number
-        waiting_count: number
+        max_position: number
       }>(
         `SELECT
            COUNT(*) FILTER (WHERE status = 'active')::int AS active_count,
-           COUNT(*) FILTER (WHERE status = 'waiting')::int AS waiting_count
+           COALESCE(MAX(position), 0)::int AS max_position
          FROM queue_entries
-         WHERE sighting_id = $1
-           AND status IN ('waiting', 'active')`,
+         WHERE sighting_id = $1`,
         [input.sightingId],
       )
       const activeCount = countsRes.rows[0]?.active_count ?? 0
-      const waitingCount = countsRes.rows[0]?.waiting_count ?? 0
+      const position = (countsRes.rows[0]?.max_position ?? 0) + 1
+      const status = activeCount < sighting.cap ? 'active' : 'waiting'
 
-      const canEnterNow = activeCount < sighting.cap
-      const status = canEnterNow ? 'active' : 'waiting'
-      const position = canEnterNow ? 0 : waitingCount + 1
-
-      // 4. Insert the new queue entry
+      // 5. Insert the new queue entry
       const insertRes = await db.query<{
-        queue_entry_id: string
+        entry_id: string
       }>(
-        `INSERT INTO queue_entries (sighting_id, session_id, status, position)
+        `INSERT INTO queue_entries (sighting_id, booking_id, status, position)
          VALUES ($1, $2, $3, $4)
-         RETURNING queue_entry_id`,
-        [input.sightingId, input.sessionId, status, position],
+         RETURNING entry_id`,
+        [input.sightingId, bookingId, status, position],
       )
       const created = insertRes.rows[0]
       if (!created) throw httpError(500, 'Failed to join queue')
 
       logger.info(
-        { sightingId: input.sightingId, sessionId: input.sessionId, status, position },
+        { sightingId: input.sightingId, sessionId: input.sessionId, bookingId, status, position },
         'Joined sighting queue',
       )
 
       return {
-        queueEntryId: created.queue_entry_id,
+        queueEntryId: created.entry_id,
         sightingId: input.sightingId,
         status,
         position,
@@ -290,16 +306,19 @@ export function createSightingsService({ db, logger }: SightingsServiceDeps) {
     },
 
     async leaveSightingQueue(input: LeaveQueueInput) {
-      // 1. Find the session's current waiting/active entry
+      // 1. Find the session's current waiting/active entry via session_bookings
       const entryRes = await db.query<{
-        queue_entry_id: string
+        entry_id: string
+        booking_id: string
         status: string
       }>(
-        `SELECT queue_entry_id, status
-         FROM queue_entries
-         WHERE sighting_id = $1
-           AND session_id = $2
-           AND status IN ('waiting', 'active')
+        `SELECT q.entry_id, q.booking_id, q.status
+         FROM queue_entries q
+         JOIN session_bookings sb ON sb.booking_id = q.booking_id
+         WHERE q.sighting_id = $1
+           AND sb.session_id = $2
+           AND q.status IN ('waiting', 'active')
+         ORDER BY q.created_at DESC
          LIMIT 1`,
         [input.sightingId, input.sessionId],
       )
@@ -309,23 +328,24 @@ export function createSightingsService({ db, logger }: SightingsServiceDeps) {
       // 2. Mark this entry as completed/left
       await db.query(
         `UPDATE queue_entries
-         SET status = 'completed', position = 0
-         WHERE queue_entry_id = $1`,
-        [entry.queue_entry_id],
+         SET status = 'completed', left_at = NOW()
+         WHERE entry_id = $1`,
+        [entry.entry_id],
       )
 
       // 3. If they held an active slot, promote the next waiting vehicle
       let promotedSessionId: string | null = null
       if (entry.status === 'active') {
         const nextRes = await db.query<{
-          queue_entry_id: string
+          entry_id: string
           session_id: string
         }>(
-          `SELECT queue_entry_id, session_id
-           FROM queue_entries
-           WHERE sighting_id = $1
-             AND status = 'waiting'
-           ORDER BY position ASC, queue_entry_id ASC
+          `SELECT q.entry_id, sb.session_id
+           FROM queue_entries q
+           JOIN session_bookings sb ON sb.booking_id = q.booking_id
+           WHERE q.sighting_id = $1
+             AND q.status = 'waiting'
+           ORDER BY q.position ASC, q.entry_id ASC
            LIMIT 1`,
           [input.sightingId],
         )
@@ -333,16 +353,16 @@ export function createSightingsService({ db, logger }: SightingsServiceDeps) {
         if (nextEntry) {
           await db.query(
             `UPDATE queue_entries
-             SET status = 'active', position = 0
-             WHERE queue_entry_id = $1`,
-            [nextEntry.queue_entry_id],
+             SET status = 'active'
+             WHERE entry_id = $1`,
+            [nextEntry.entry_id],
           )
           promotedSessionId = nextEntry.session_id
 
           // Re-index remaining waiting entries so positions stay 1, 2, 3...
           await db.query(
             `WITH ordered AS (
-               SELECT queue_entry_id, ROW_NUMBER() OVER (ORDER BY position ASC, queue_entry_id ASC) AS new_pos
+               SELECT entry_id, ROW_NUMBER() OVER (ORDER BY position ASC, entry_id ASC) AS new_pos
                FROM queue_entries
                WHERE sighting_id = $1
                  AND status = 'waiting'
@@ -350,7 +370,7 @@ export function createSightingsService({ db, logger }: SightingsServiceDeps) {
              UPDATE queue_entries q
              SET position = ordered.new_pos
              FROM ordered
-             WHERE q.queue_entry_id = ordered.queue_entry_id`,
+             WHERE q.entry_id = ordered.entry_id`,
             [input.sightingId],
           )
         }
@@ -362,7 +382,7 @@ export function createSightingsService({ db, logger }: SightingsServiceDeps) {
       )
 
       return {
-        queueEntryId: entry.queue_entry_id,
+        queueEntryId: entry.entry_id,
         sightingId: input.sightingId,
         previousStatus: entry.status,
         status: 'completed',
@@ -395,12 +415,12 @@ export function createSightingsService({ db, logger }: SightingsServiceDeps) {
       )
 
       // 3. Complete any remaining waiting/active queue entries
-      const clearedRes = await db.query<{ queue_entry_id: string }>(
+      const clearedRes = await db.query<{ entry_id: string }>(
         `UPDATE queue_entries
-         SET status = 'completed', position = 0
+         SET status = 'completed', left_at = NOW()
          WHERE sighting_id = $1
            AND status IN ('waiting', 'active')
-         RETURNING queue_entry_id`,
+         RETURNING entry_id`,
         [sightingId],
       )
 
