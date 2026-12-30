@@ -369,5 +369,49 @@ export function createSightingsService({ db, logger }: SightingsServiceDeps) {
         promotedSessionId,
       }
     },
+
+    async closeSighting(sightingId: string) {
+      // 1. Check that the sighting exists and is active
+      const sightingRes = await db.query<{
+        sighting_id: string
+        status: string
+      }>(
+        `SELECT sighting_id, status
+         FROM sightings
+         WHERE sighting_id = $1
+         LIMIT 1`,
+        [sightingId],
+      )
+      const sighting = sightingRes.rows[0]
+      if (!sighting) throw httpError(404, 'Sighting not found')
+      if (sighting.status !== 'active') throw httpError(409, 'Sighting is already closed')
+
+      // 2. Mark the sighting as closed
+      await db.query(
+        `UPDATE sightings
+         SET status = 'closed'
+         WHERE sighting_id = $1`,
+        [sightingId],
+      )
+
+      // 3. Complete any remaining waiting/active queue entries
+      const clearedRes = await db.query<{ queue_entry_id: string }>(
+        `UPDATE queue_entries
+         SET status = 'completed', position = 0
+         WHERE sighting_id = $1
+           AND status IN ('waiting', 'active')
+         RETURNING queue_entry_id`,
+        [sightingId],
+      )
+
+      const clearedQueueCount = clearedRes.rows.length
+      logger.info({ sightingId, clearedQueueCount }, 'Closed sighting')
+
+      return {
+        sightingId,
+        status: 'closed',
+        clearedQueueCount,
+      }
+    },
   }
 }

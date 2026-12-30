@@ -97,5 +97,25 @@ export function createSightingsController(service: SightingsService) {
         next(err)
       }
     },
+
+    async close(req: Request, res: Response, next: NextFunction) {
+      try {
+        const sightingId = req.params.id
+        if (!sightingId || typeof sightingId !== 'string') {
+          res.status(400).json({ error: 'sighting id is required' })
+          return
+        }
+
+        const result = await service.closeSighting(sightingId)
+        res.status(200).json(result)
+      } catch (err) {
+        const statusCode = (err as { statusCode?: number }).statusCode
+        if (statusCode) {
+          res.status(statusCode).json({ error: (err as Error).message })
+          return
+        }
+        next(err)
+      }
+    },
   }
 }
