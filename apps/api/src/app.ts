@@ -8,6 +8,7 @@ import { errorHandler } from './middleware/errorHandler.ts'
 import { notFound } from './middleware/notFound.ts'
 import { createDocsRouter } from './modules/docs/docs.routes.ts'
 import { createHealthRouter } from './modules/health/health.routes.ts'
+import { createSightingsRouter } from './modules/sightings/sightings.routes.ts'
 
 export interface AppDependencies {
   db: Queryable
@@ -41,6 +42,7 @@ export function createApp({
 
   // Modules. Feature routes will be mounted under /api/v1 as each module is built.
   app.use('/health', createHealthRouter({ db, logger }))
+  app.use('/sightings', createSightingsRouter({ db, logger }))
 
   // These two must stay last.
   app.use(notFound)
