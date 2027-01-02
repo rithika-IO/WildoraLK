@@ -19,7 +19,12 @@ export function createSightingsController(service: SightingsService) {
       try {
         const { sessionId, species, lat, lng, sensitive, mode, clientId, seenAt } = req.body ?? {}
 
-        if (!sessionId || typeof species !== 'string' || typeof lat !== 'number' || typeof lng !== 'number') {
+        if (
+          !sessionId ||
+          typeof species !== 'string' ||
+          typeof lat !== 'number' ||
+          typeof lng !== 'number'
+        ) {
           res.status(400).json({ error: 'sessionId, species, lat, and lng are required' })
           return
         }
